@@ -1,12 +1,5 @@
-
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-
-import {
-  getDatabase,
-  ref,
-  set,
-  onValue
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
 
 // FIREBASE ТОХИРГОО
 const firebaseConfig = {
@@ -49,8 +42,7 @@ let statusMsg = "";
 
 // ТУСЛАХ ФУНКЦ
 function id() {
-  return "x" + Date.now().toString(36) +
-    Math.random().toString(36).slice(2, 7);
+  return "x" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
 function esc(s) {
@@ -92,8 +84,7 @@ function classOptions(selected = "") {
   return `
     <option value="">Анги сонгох</option>
     ${db.classes.map(c => `
-      <option value="${esc(c.id)}"
-        ${c.id === selected ? "selected" : ""}>
+      <option value="${esc(c.id)}" ${c.id === selected ? "selected" : ""}>
         ${esc(c.name)}
       </option>
     `).join("")}
@@ -110,21 +101,12 @@ function periodOptions(selected = "1") {
 
 // ӨГӨГДӨЛ НОРМАЛЧЛАХ
 function normalizeData(data) {
-  const users = Array.isArray(data.users)
-    ? data.users
-    : Object.values(data.users || {});
+  const toArray = v => Array.isArray(v) ? v : Object.values(v || {});
 
-  const classes = Array.isArray(data.classes)
-    ? data.classes
-    : Object.values(data.classes || {});
-
-  const students = Array.isArray(data.students)
-    ? data.students
-    : Object.values(data.students || {});
-
-  const attendance = Array.isArray(data.attendance)
-    ? data.attendance
-    : Object.values(data.attendance || {});
+  const users = toArray(data.users);
+  const classes = toArray(data.classes);
+  const students = toArray(data.students);
+  const attendance = toArray(data.attendance);
 
   classes.forEach(c => {
     if (!Array.isArray(c.teacherIds)) {
@@ -156,11 +138,7 @@ onValue(dataRef, async snap => {
   ready = true;
 
   const st = document.getElementById("dbStatus");
-
-  if (st) {
-    st.textContent =
-      "Админ эсвэл бүртгэлтэй багшийн эрхээр нэвтэрнэ.";
-  }
+  if (st) st.textContent = "Админ эсвэл бүртгэлтэй багшийн эрхээр нэвтэрнэ.";
 
   if (current) {
     const updated = db.users.find(u => u.id === current.id);
@@ -171,17 +149,11 @@ onValue(dataRef, async snap => {
     }
 
     current = updated;
-
     if (activeTab) showTab(activeTab);
   }
-
 }, err => {
   const st = document.getElementById("dbStatus");
-
-  if (st) {
-    st.textContent = "Firebase холболтын алдаа: " + err.message;
-  }
-
+  if (st) st.textContent = "Firebase холболтын алдаа: " + err.message;
   console.error(err);
 });
 
@@ -198,34 +170,32 @@ async function save() {
 
 // НЭВТРЭХ
 window.login = function() {
+  const errorBox = document.getElementById("loginError");
+
   if (!ready) {
-    document.getElementById("loginError").textContent =
-      "Өгөгдөл ачаалж байна. Түр хүлээнэ үү.";
+    errorBox.textContent = "Өгөгдөл ачаалж байна. Түр хүлээнэ үү.";
     return;
   }
 
-  const username =
-    document.getElementById("loginUser").value.trim();
-
-  const password =
-    document.getElementById("loginPass").value;
+  const username = document.getElementById("loginUser").value.trim();
+  const password = document.getElementById("loginPass").value;
 
   const found = db.users.find(u =>
-    u.username === username &&
-    u.password === password
+    u.username === username && u.password === password
   );
 
   if (!found) {
-    document.getElementById("loginError").textContent =
-      "Нэвтрэх нэр эсвэл нууц үг буруу байна.";
+    errorBox.textContent = "Нэвтрэх нэр эсвэл нууц үг буруу байна.";
     return;
   }
 
   current = found;
+  selectedAttClass = "";
+  errorBox.textContent = "";
 
-  document.getElementById("loginError").textContent = "";
   document.getElementById("loginView").classList.add("hidden");
   document.getElementById("appView").classList.remove("hidden");
+  document.querySelector(".information")?.classList.add("hidden");
 
   document.getElementById("userInfo").innerHTML =
     `${esc(found.name)} · ${found.role === "admin" ? "Админ" : "Багш"}
@@ -238,9 +208,17 @@ window.login = function() {
 window.logout = function() {
   current = null;
   activeTab = "";
+  selectedAttClass = "";
+  statusMsg = "";
+
+  // Нэвтрэх талбар болон өмнөх хэрэглэгчийн дэлгэцийг цэвэрлэх
+  document.querySelector("#loginView form").reset();
+  document.getElementById("tabs").innerHTML = "";
+  document.getElementById("content").innerHTML = "";
 
   document.getElementById("appView").classList.add("hidden");
   document.getElementById("loginView").classList.remove("hidden");
+  document.querySelector(".information")?.classList.remove("hidden");
   document.getElementById("userInfo").textContent = "";
 };
 
@@ -261,8 +239,7 @@ function buildTabs() {
 
   document.getElementById("tabs").innerHTML =
     names.map(([key, name]) => `
-      <button class="secondary"
-        onclick="showTab('${key}')">${name}</button>
+      <button class="secondary" onclick="showTab('${key}')">${name}</button>
     `).join("");
 
   showTab(names[0][0]);
@@ -272,10 +249,7 @@ function buildTabs() {
 window.showTab = function(tab) {
   if (!current) return;
 
-  const adminTabs = [
-    "dashboard", "classes", "students", "teachers", "records"
-  ];
-
+  const adminTabs = ["dashboard", "classes", "students", "teachers", "records"];
   const teacherTabs = ["attendance", "myrecords"];
 
   if (
@@ -286,7 +260,7 @@ window.showTab = function(tab) {
   activeTab = tab;
 
   const banner = statusMsg
-    ? `<div id="flashBox" class="panel">✅ ${esc(statusMsg)}</div>`
+    ? `<div id="flashBox" class="panel" style="background:#e6f7ed;border:1px solid #86efac;color:#14532d;">✅ ${esc(statusMsg)}</div>`
     : "";
 
   const content = document.getElementById("content");
@@ -295,44 +269,24 @@ window.showTab = function(tab) {
   if (tab === "classes") content.innerHTML = banner + classesPage();
   if (tab === "students") content.innerHTML = banner + studentsPage();
   if (tab === "teachers") content.innerHTML = banner + teachersPage();
-
   if (tab === "records" || tab === "myrecords") {
     content.innerHTML = banner + recordsPage(tab === "myrecords");
   }
-
-  if (tab === "attendance") {
-    content.innerHTML = banner + attendancePage();
-  }
+  if (tab === "attendance") content.innerHTML = banner + attendancePage();
 };
 
 // ХЯНАХ САМБАР
 function dashboard() {
   return `
     <div class="grid">
-      <div class="card">
-        <div class="muted">Нийт анги</div>
-        <h2>${db.classes.length}</h2>
-      </div>
-
-      <div class="card">
-        <div class="muted">Нийт сурагч</div>
-        <h2>${db.students.length}</h2>
-      </div>
-
-      <div class="card">
-        <div class="muted">Нийт багш</div>
-        <h2>${db.users.filter(u => u.role === "teacher").length}</h2>
-      </div>
-
-      <div class="card">
-        <div class="muted">Ирцийн бүртгэл</div>
-        <h2>${db.attendance.length}</h2>
-      </div>
+      <div class="card"><div class="muted">Нийт анги</div><h2>${db.classes.length}</h2></div>
+      <div class="card"><div class="muted">Нийт сурагч</div><h2>${db.students.length}</h2></div>
+      <div class="card"><div class="muted">Нийт багш</div><h2>${db.users.filter(u => u.role === "teacher").length}</h2></div>
+      <div class="card"><div class="muted">Ирцийн бүртгэл</div><h2>${db.attendance.length}</h2></div>
     </div>
-
     <div class="panel">
       <h3>Системийн мэдээлэл</h3>
-      <p>Firebase Realtime Database ашиглаж байна.</p>
+      <p>Firebase Realtime Database ашиглаж байна. Олон анги болон хичээлийн цагаар ирц бүртгэх боломжтой.</p>
     </div>
   `;
 }
@@ -342,32 +296,17 @@ function classesPage() {
   return `
     <div class="panel">
       <h2>Анги удирдах</h2>
-
       <input id="className" placeholder="Жишээ: 9А анги">
-
       <button onclick="addClass()">+ Анги нэмэх</button>
 
       <table>
-        <tr>
-          <th>Анги</th>
-          <th>Сурагч</th>
-          <th>Багш</th>
-          <th>Үйлдэл</th>
-        </tr>
-
+        <tr><th>Анги</th><th>Сурагч</th><th>Багш</th><th>Үйлдэл</th></tr>
         ${db.classes.map(c => `
           <tr>
             <td>${esc(c.name)}</td>
             <td>${db.students.filter(s => s.classId === c.id).length}</td>
-            <td>
-              ${esc((c.teacherIds || []).map(tid =>
-                db.users.find(u => u.id === tid)?.name || ""
-              ).filter(Boolean).join(", ") || "Томилоогүй")}
-            </td>
-            <td>
-              <button class="danger smallbtn"
-                onclick="deleteClass('${c.id}')">Устгах</button>
-            </td>
+            <td>${esc((c.teacherIds || []).map(tid => db.users.find(u => u.id === tid)?.name || "").filter(Boolean).join(", ") || "Томилоогүй")}</td>
+            <td><button class="danger smallbtn" onclick="deleteClass('${c.id}')">Устгах</button></td>
           </tr>
         `).join("") || "<tr><td colspan='4'>Анги алга.</td></tr>"}
       </table>
@@ -377,21 +316,13 @@ function classesPage() {
 
 window.addClass = async function() {
   const name = document.getElementById("className").value.trim();
-
   if (!name) return alert("Ангийн нэр оруулна уу.");
 
-  if (db.classes.some(c =>
-    c.name.toLowerCase() === name.toLowerCase()
-  )) {
+  if (db.classes.some(c => c.name.toLowerCase() === name.toLowerCase())) {
     return alert("Ийм анги бүртгэлтэй байна.");
   }
 
-  db.classes.push({
-    id: id(),
-    name,
-    teacherIds: []
-  });
-
+  db.classes.push({ id: id(), name, teacherIds: [] });
   if (await save()) flash("Анги нэмэгдлээ.");
 };
 
@@ -399,16 +330,11 @@ window.deleteClass = async function(cid) {
   if (!confirm("Анги болон холбогдох ирцийг устгах уу?")) return;
 
   db.classes = db.classes.filter(c => c.id !== cid);
-
-  db.students.forEach(s => {
-    if (s.classId === cid) s.classId = "";
-  });
-
+  db.students.forEach(s => { if (s.classId === cid) s.classId = ""; });
   db.users.forEach(u => {
     u.classIds = (u.classIds || []).filter(x => x !== cid);
     if (u.classId === cid) u.classId = "";
   });
-
   db.attendance = db.attendance.filter(a => a.classId !== cid);
 
   if (await save()) flash("Анги устгагдлаа.");
@@ -419,35 +345,20 @@ function studentsPage() {
   return `
     <div class="panel">
       <h2>Сурагч нэмэх</h2>
-
       <input id="studentName" placeholder="Овог нэр">
       <input id="studentCode" placeholder="Сурагчийн код">
-
-      <select id="studentClass">
-        ${classOptions()}
-      </select>
-
+      <select id="studentClass">${classOptions()}</select>
       <button onclick="addStudent()">Сурагч бүртгэх</button>
 
       <h3>Сурагчдын жагсаалт</h3>
-
       <table>
-        <tr>
-          <th>Нэр</th>
-          <th>Код</th>
-          <th>Анги</th>
-          <th>Үйлдэл</th>
-        </tr>
-
+        <tr><th>Нэр</th><th>Код</th><th>Анги</th><th>Үйлдэл</th></tr>
         ${db.students.map(s => `
           <tr>
             <td>${esc(s.name)}</td>
             <td>${esc(s.code || "-")}</td>
             <td>${esc(className(s.classId))}</td>
-            <td>
-              <button class="danger smallbtn"
-                onclick="deleteStudent('${s.id}')">Устгах</button>
-            </td>
+            <td><button class="danger smallbtn" onclick="deleteStudent('${s.id}')">Устгах</button></td>
           </tr>
         `).join("") || "<tr><td colspan='4'>Сурагч алга.</td></tr>"}
       </table>
@@ -460,17 +371,9 @@ window.addStudent = async function() {
   const code = document.getElementById("studentCode").value.trim();
   const classId = document.getElementById("studentClass").value;
 
-  if (!name || !classId) {
-    return alert("Нэр болон ангиа сонгоно уу.");
-  }
+  if (!name || !classId) return alert("Нэр болон ангиа сонгоно уу.");
 
-  db.students.push({
-    id: id(),
-    name,
-    code,
-    classId
-  });
-
+  db.students.push({ id: id(), name, code, classId });
   if (await save()) flash("Сурагч бүртгэгдлээ.");
 };
 
@@ -496,48 +399,31 @@ function teachersPage() {
       <input id="teacherPass" type="password" placeholder="Нууц үг">
 
       <label>Хариуцах ангиуд (олон анги сонгож болно)</label>
-
       <select id="teacherClasses" multiple size="5">
-        ${db.classes.map(c => `
-          <option value="${c.id}">${esc(c.name)}</option>
-        `).join("")}
+        ${db.classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}
       </select>
 
       <button onclick="addTeacher()">Багш бүртгэх</button>
 
-      <p class="muted">
-        Олон анги сонгохдоо утас/компьютерийн сонголтын горимоо ашиглана.
-      </p>
+      <p class="muted">Олон анги сонгохдоо утас/компьютерийн сонголтын горимоо ашиглана.</p>
 
       <h3>Бүртгэлтэй багш нар</h3>
-
       <table>
-        <tr>
-          <th>Нэр</th>
-          <th>Нэвтрэх нэр</th>
-          <th>Хариуцах анги</th>
-          <th>Үйлдэл</th>
-        </tr>
-
+        <tr><th>Нэр</th><th>Нэвтрэх нэр</th><th>Хариуцах анги</th><th>Үйлдэл</th></tr>
         ${teachers.map(t => `
           <tr>
             <td>${esc(t.name)}</td>
             <td>${esc(t.username)}</td>
             <td>
-              <select multiple size="3"
-                onchange="assignTeacher('${t.id}', this)">
+              <select multiple size="3" onchange="assignTeacher('${t.id}', this)">
                 ${db.classes.map(c => `
-                  <option value="${c.id}"
-                    ${(c.teacherIds || []).includes(t.id) ? "selected" : ""}>
+                  <option value="${c.id}" ${(c.teacherIds || []).includes(t.id) ? "selected" : ""}>
                     ${esc(c.name)}
                   </option>
                 `).join("")}
               </select>
             </td>
-            <td>
-              <button class="danger smallbtn"
-                onclick="deleteTeacher('${t.id}')">Устгах</button>
-            </td>
+            <td><button class="danger smallbtn" onclick="deleteTeacher('${t.id}')">Устгах</button></td>
           </tr>
         `).join("") || "<tr><td colspan='4'>Багш алга.</td></tr>"}
       </table>
@@ -549,37 +435,22 @@ window.addTeacher = async function() {
   const name = document.getElementById("teacherName").value.trim();
   const username = document.getElementById("teacherUser").value.trim();
   const password = document.getElementById("teacherPass").value;
-
-  const selected = [
-    ...document.getElementById("teacherClasses").selectedOptions
-  ].map(o => o.value);
+  const selected = [...document.getElementById("teacherClasses").selectedOptions].map(o => o.value);
 
   if (!name || !username || !password || selected.length === 0) {
     return alert("Мэдээллээ бүрэн оруулж, дор хаяж нэг анги сонгоно уу.");
   }
 
-  if (db.users.some(u =>
-    u.username.toLowerCase() === username.toLowerCase()
-  )) {
+  if (db.users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
     return alert("Энэ нэвтрэх нэр ашиглагдсан байна.");
   }
 
-  const teacher = {
-    id: id(),
-    name,
-    username,
-    password,
-    role: "teacher",
-    classIds: selected
-  };
-
+  const teacher = { id: id(), name, username, password, role: "teacher", classIds: selected };
   db.users.push(teacher);
 
   selected.forEach(cid => {
     const cl = db.classes.find(c => c.id === cid);
-    if (cl && !cl.teacherIds.includes(teacher.id)) {
-      cl.teacherIds.push(teacher.id);
-    }
+    if (cl && !cl.teacherIds.includes(teacher.id)) cl.teacherIds.push(teacher.id);
   });
 
   if (await save()) flash("Багш бүртгэгдлээ.");
@@ -590,6 +461,7 @@ window.assignTeacher = async function(tid, select) {
 
   db.classes.forEach(c => {
     c.teacherIds = (c.teacherIds || []).filter(x => x !== tid);
+    if (c.teacherId === tid) c.teacherId = "";
   });
 
   selected.forEach(cid => {
@@ -598,7 +470,10 @@ window.assignTeacher = async function(tid, select) {
   });
 
   const teacher = db.users.find(u => u.id === tid);
-  if (teacher) teacher.classIds = selected;
+  if (teacher) {
+    teacher.classIds = selected;
+    teacher.classId = "";
+  }
 
   if (await save()) flash("Багшийн ангиуд шинэчлэгдлээ.");
 };
@@ -607,7 +482,6 @@ window.deleteTeacher = async function(tid) {
   if (!confirm("Багшийн эрхийг устгах уу?")) return;
 
   db.users = db.users.filter(u => u.id !== tid);
-
   db.classes.forEach(c => {
     c.teacherIds = (c.teacherIds || []).filter(x => x !== tid);
   });
@@ -615,7 +489,7 @@ window.deleteTeacher = async function(tid) {
   if (await save()) flash("Багш устгагдлаа.");
 };
 
-// ИРЦИЙН АНГИ СОНГОХ
+// ИРЦИЙН СОНГОЛТ
 window.changeAttClass = function(value) {
   selectedAttClass = value;
   showTab("attendance");
@@ -651,6 +525,12 @@ function attendancePage() {
 
   const cl = classes.find(c => c.id === selectedAttClass);
   const students = db.students.filter(s => s.classId === cl.id);
+  const statuses = [
+    ["Ирсэн", "🟢"],
+    ["Чөлөөтэй", "🔵"],
+    ["Тасалсан", "🔴"],
+    ["Өвчтэй", "🟡"]
+  ];
 
   return `
     <div class="panel">
@@ -659,34 +539,22 @@ function attendancePage() {
       <label>Анги сонгох</label>
       <select onchange="changeAttClass(this.value)">
         ${classes.map(c => `
-          <option value="${c.id}"
-            ${c.id === cl.id ? "selected" : ""}>
-            ${esc(c.name)}
-          </option>
+          <option value="${c.id}" ${c.id === cl.id ? "selected" : ""}>${esc(c.name)}</option>
         `).join("")}
       </select>
 
       <label>Огноо сонгох</label>
-      <input type="date"
-        value="${esc(selectedAttDate)}"
-        onchange="changeAttDate(this.value)">
+      <input type="date" value="${esc(selectedAttDate)}" onchange="changeAttDate(this.value)">
 
       <label>Хичээлийн цаг</label>
       <select onchange="changeAttPeriod(this.value)">
         ${periodOptions(selectedAttPeriod)}
       </select>
 
-      <p class="muted">
-        ${esc(cl.name)} · ${esc(selectedAttDate)} · ${selectedAttPeriod}-р цаг
-      </p>
+      <p class="muted">${esc(cl.name)} · ${esc(selectedAttDate)} · ${selectedAttPeriod}-р цаг</p>
 
       <table>
-        <tr>
-          <th>№</th>
-          <th>Сурагч</th>
-          <th>Ирцийн төлөв</th>
-        </tr>
-
+        <tr><th>№</th><th>Сурагч</th><th>Ирцийн төлөв</th></tr>
         ${students.map((s, i) => {
           const a = db.attendance.find(x =>
             x.studentId === s.id &&
@@ -701,10 +569,9 @@ function attendancePage() {
               <td>${esc(s.name)}</td>
               <td>
                 <select id="st_${s.id}">
-                  <option value="Ирсэн" ${a?.status === "Ирсэн" ? "selected" : ""}>🟢 Ирсэн</option>
-                  <option value="Чөлөөтэй" ${a?.status === "Чөлөөтэй" ? "selected" : ""}>🔵 Чөлөөтэй</option>
-                  <option value="Тасалсан" ${a?.status === "Тасалсан" ? "selected" : ""}>🔴 Тасалсан</option>
-                  <option value="Өвчтэй" ${a?.status === "Өвчтэй" ? "selected" : ""}>🟡 Өвчтэй</option>
+                  ${statuses.map(([value, icon]) => `
+                    <option value="${value}" ${a?.status === value ? "selected" : ""}>${icon} ${value}</option>
+                  `).join("")}
                 </select>
               </td>
             </tr>
@@ -712,9 +579,7 @@ function attendancePage() {
         }).join("") || "<tr><td colspan='3'>Сурагч бүртгээгүй байна.</td></tr>"}
       </table>
 
-      <button onclick="saveAttendance('${cl.id}')">
-        Ирц хадгалах
-      </button>
+      <button onclick="saveAttendance('${cl.id}')">Ирц хадгалах</button>
     </div>
   `;
 }
@@ -732,9 +597,7 @@ window.saveAttendance = async function(cid) {
 
   if (!date || !period) return alert("Огноо болон цагаа сонгоно уу.");
 
-  const students = db.students.filter(s => s.classId === cid);
-
-  students.forEach(s => {
+  db.students.filter(s => s.classId === cid).forEach(s => {
     const status = document.getElementById("st_" + s.id)?.value;
     if (!status) return;
 
@@ -761,20 +624,19 @@ window.saveAttendance = async function(cid) {
     }
   });
 
-  if (await save()) {
-    flash(`${date} өдрийн ${period}-р цагийн ирц хадгалагдлаа.`);
-  }
+  if (await save()) flash(`${date} өдрийн ${period}-р цагийн ирц хадгалагдлаа.`);
 };
 
 // ИРЦИЙН ТАЙЛАН
-function recordsPage(teacherOnly) {
-  const allowed = teacherOnly
-    ? teacherClasses().map(c => c.id)
-    : null;
+function allowedRecords(teacherOnly) {
+  if (!teacherOnly) return db.attendance;
 
-  let list = teacherOnly
-    ? db.attendance.filter(a => allowed.includes(a.classId))
-    : db.attendance;
+  const allowed = teacherClasses().map(c => c.id);
+  return db.attendance.filter(a => allowed.includes(a.classId));
+}
+
+function recordsPage(teacherOnly) {
+  const classes = teacherOnly ? teacherClasses() : db.classes;
 
   return `
     <div class="panel">
@@ -786,23 +648,19 @@ function recordsPage(teacherOnly) {
       <label>Анги</label>
       <select id="filterClass">
         <option value="">Бүх анги</option>
-        ${db.classes
-          .filter(c => !teacherOnly || allowed.includes(c.id))
-          .map(c => `
-            <option value="${c.id}">${esc(c.name)}</option>
-          `).join("")}
+        ${classes.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}
       </select>
 
       <label>Хичээлийн цаг</label>
       <select id="filterPeriod">
         <option value="">Бүх цаг</option>
-        ${periodOptions()}
+        ${periodOptions("")}
       </select>
 
       <button onclick="filterRecords(${teacherOnly})">Шүүх</button>
 
       <div id="recordTable">
-        ${recordTable(list)}
+        ${recordTable(allowedRecords(teacherOnly))}
       </div>
     </div>
   `;
@@ -811,18 +669,9 @@ function recordsPage(teacherOnly) {
 function recordTable(list) {
   return `
     <table>
-      <tr>
-        <th>Огноо</th>
-        <th>Цаг</th>
-        <th>Анги</th>
-        <th>Сурагч</th>
-        <th>Ирц</th>
-        <th>Багш</th>
-      </tr>
-
+      <tr><th>Огноо</th><th>Цаг</th><th>Анги</th><th>Сурагч</th><th>Ирц</th><th>Багш</th></tr>
       ${list.slice().sort((a, b) =>
-        b.date.localeCompare(a.date) ||
-        Number(a.period) - Number(b.period)
+        b.date.localeCompare(a.date) || Number(a.period) - Number(b.period)
       ).map(a => {
         const student = db.students.find(s => s.id === a.studentId);
         const teacher = db.users.find(u => u.id === a.teacherId);
@@ -843,13 +692,7 @@ function recordTable(list) {
 }
 
 window.filterRecords = function(teacherOnly) {
-  const allowed = teacherOnly
-    ? teacherClasses().map(c => c.id)
-    : null;
-
-  let list = teacherOnly
-    ? db.attendance.filter(a => allowed.includes(a.classId))
-    : db.attendance;
+  let list = allowedRecords(teacherOnly);
 
   const date = document.getElementById("filterDate").value;
   const classId = document.getElementById("filterClass").value;
