@@ -27,12 +27,11 @@ table{width:100%;border-collapse:collapse;margin-top:10px}th,td{text-align:left;
 <div class="wrap">
 <section id="loginView" class="panel login">
 <h2>Нэвтрэх</h2>
-<p class="muted">Админ эсвэл бүртгэлтэй багшийн эрхээр нэвтэрнэ.</p>
+<p class="muted" id="dbStatus">Өгөгдлийн сантай холбогдож байна...</p>
 <label>Нэвтрэх нэр</label><input id="loginUser" autocomplete="username" placeholder="Нэвтрэх нэр">
 <label>Нууц үг</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Нууц үг">
 <button onclick="login()">Нэвтрэх</button>
-<p id="loginError" class="muted"></p>
-<div class="notice"><b>Туршилтын админ:</b> admin / admin123</div>
+<p id="loginError" class="muted" style="color:#b42318"></p>
 </section>
 
 <section id="appView" class="hidden">
@@ -40,83 +39,236 @@ table{width:100%;border-collapse:collapse;margin-top:10px}th,td{text-align:left;
 <div id="content"></div>
 </section>
 </div>
-<script>
-const KEY="attendance_demo_v1";
-const initial={
- users:[{id:"u_admin",username:"admin",password:"admin123",name:"Администратор",role:"admin",classId:""}],
- classes:[], students:[], attendance:[]
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAM-B_4NpIXmyjTDCW7j9kYRmafBAbGlKc",
+  authDomain: "hongor-8d4c7.firebaseapp.com",
+  projectId: "hongor-8d4c7",
+  storageBucket: "hongor-8d4c7.firebasestorage.app",
+  messagingSenderId: "441995676489",
+  appId: "1:441995676489:web:b548c82e2681e8fcdb6898"
 };
-let db=loadDB(), current=null, activeTab="";
-function loadDB(){try{return JSON.parse(localStorage.getItem(KEY))||structuredClone(initial)}catch(e){return structuredClone(initial)}}
-function save(){localStorage.setItem(KEY,JSON.stringify(db))}
+
+const app = initializeApp(firebaseConfig);
+const firestore = getFirestore(app);
+const docRef = doc(firestore, "school_system", "main_data");
+
+const initial = {
+  users: [{id:"u_admin",username:"admin",password:"admin123",name:"Администратор",role:"admin",classId:""}],
+  classes: [], students: [], attendance: []
+};
+
+let db = structuredClone(initial);
+let current = null;
+let activeTab = "";
+let ready = false;
+
+onSnapshot(docRef, async (snap) => {
+  if (snap.exists()) {
+    const data = snap.data();
+    db = {
+      users: data.users || initial.users,
+      classes: data.classes || [],
+      students: data.students || [],
+      attendance: data.attendance || []
+    };
+  } else {
+    await setDoc(docRef, db);
+  }
+  ready = true;
+  const st = document.getElementById("dbStatus");
+  if (st) st.textContent = "Админ эсвэл бүртгэлтэй багшийн эрхээр нэвтэрнэ.";
+  if (current && activeTab) showTab(activeTab);
+}, (err) => {
+  const st = document.getElementById("dbStatus");
+  if (st) st.textContent = "Холболтын алдаа: Firestore дүрмээ (Test mode) шалгана уу.";
+});
+
+async function save() {
+  try {
+    await setDoc(docRef, db);
+  } catch (e) {
+    alert("Хадгалахад алдаа гарлаа: " + e.message);
+  }
+}
+
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function id(){return "x"+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
-function login(){
- const u=document.getElementById("loginUser").value.trim(),p=document.getElementById("loginPass").value;
- const found=db.users.find(x=>x.username===u&&x.password===p);
- if(!found){document.getElementById("loginError").textContent="Нэвтрэх нэр эсвэл нууц үг буруу байна.";return}
- current=found;document.getElementById("loginView").classList.add("hidden");document.getElementById("appView").classList.remove("hidden");
- document.getElementById("userInfo").innerHTML=esc(found.name)+" · "+(found.role==="admin"?"Админ":"Багш")+" <button class='smallbtn secondary' onclick='logout()'>Гарах</button>";
- buildTabs();
+
+window.login = function() {
+  if (!ready) { document.getElementById("loginError").textContent = "Түр хүлээнэ үү, өгөгдлийн сан ачаалж байна..."; return; }
+  const u = document.getElementById("loginUser").value.trim(), p = document.getElementById("loginPass").value;
+  const found = db.users.find(x => x.username === u && x.password === p);
+  if (!found) { document.getElementById("loginError").textContent = "Нэвтрэх нэр эсвэл нууц үг буруу байна."; return; }
+  document.getElementById("loginError").textContent = "";
+  current = found;
+  document.getElementById("loginView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("userInfo").innerHTML = esc(found.name) + " · " + (found.role === "admin" ? "Админ" : "Багш") + " <button class='smallbtn secondary' onclick='logout()'>Гарах</button>";
+  buildTabs();
+};
+
+window.logout = function() {
+  current = null;
+  document.getElementById("appView").classList.add("hidden");
+  document.getElementById("loginView").classList.remove("hidden");
+  document.getElementById("userInfo").textContent = "";
+};
+
+function buildTabs() {
+  const names = current.role === "admin"
+    ? [["dashboard","Хянах самбар"],["classes","Анги"],["students","Сурагч"],["teachers","Багш"],["records","Ирцийн тайлан"]]
+    : [["attendance","Ирц бүртгэх"],["myrecords","Миний ангийн ирц"]];
+  document.getElementById("tabs").innerHTML = names.map(([k,n]) => `<button class="secondary" onclick="showTab('${k}')">${n}</button>`).join("");
+  showTab(names[0][0]);
 }
-function logout(){current=null;document.getElementById("appView").classList.add("hidden");document.getElementById("loginView").classList.remove("hidden");document.getElementById("userInfo").textContent=""}
-function buildTabs(){
- const names=current.role==="admin"?[["dashboard","Хянах самбар"],["classes","Анги"],["students","Сурагч"],["teachers","Багш"],["records","Ирцийн тайлан"]]:[["attendance","Ирц бүртгэх"],["myrecords","Миний ангийн ирц"]];
- document.getElementById("tabs").innerHTML=names.map(([k,n])=>`<button class="secondary" onclick="showTab('${k}')">${n}</button>`).join("");
- showTab(names[0][0]);
+
+window.showTab = function(tab) {
+  activeTab = tab;
+  const c = document.getElementById("content");
+  if (tab === "dashboard") c.innerHTML = dashboard();
+  if (tab === "classes") c.innerHTML = classesPage();
+  if (tab === "students") c.innerHTML = studentsPage();
+  if (tab === "teachers") c.innerHTML = teachersPage();
+  if (tab === "records" || tab === "myrecords") c.innerHTML = recordsPage(tab === "myrecords");
+  if (tab === "attendance") c.innerHTML = attendancePage();
+};
+
+function dashboard() {
+  return `<div class="grid">
+  <div class="card"><div class="muted">Нийт анги</div><h2>${db.classes.length}</h2></div>
+  <div class="card"><div class="muted">Нийт сурагч</div><h2>${db.students.length}</h2></div>
+  <div class="card"><div class="muted">Бүртгэлтэй багш</div><h2>${db.users.filter(u=>u.role==="teacher").length}</h2></div>
+  <div class="card"><div class="muted">Ирцийн бүртгэл</div><h2>${db.attendance.length}</h2></div></div>
+  <div class="panel"><h3>Системийн мэдээлэл</h3><p>Бүх мэдээлэл Firebase үүлэн өгөгдлийн санд шууд хадгалагдаж, бүх төхөөрөмж дээр зэрэг шинэчлэгдэнэ.</p></div>`;
 }
-function showTab(tab){activeTab=tab;const c=document.getElementById("content");
- if(tab==="dashboard")c.innerHTML=dashboard();
- if(tab==="classes")c.innerHTML=classesPage();
- if(tab==="students")c.innerHTML=studentsPage();
- if(tab==="teachers")c.innerHTML=teachersPage();
- if(tab==="records"||tab==="myrecords")c.innerHTML=recordsPage(tab==="myrecords");
- if(tab==="attendance")c.innerHTML=attendancePage();
+
+function classesPage() {
+  return `<div class="panel"><h2>Анги удирдах</h2><div class="grid"><input id="className" placeholder="Жишээ: 9А анги"><button onclick="addClass()">Анги нэмэх</button></div>
+  <table><tr><th>Ангийн нэр</th><th>Сурагч</th><th>Хариуцсан багш</th><th>Үйлдэл</th></tr>${db.classes.map(cl=>`<tr><td>${esc(cl.name)}</td><td>${db.students.filter(s=>s.classId===cl.id).length}</td><td>${esc((db.users.find(u=>u.id===cl.teacherId)||{}).name||"Томилоогүй")}</td><td><button class="danger smallbtn" onclick="deleteClass('${cl.id}')">Устгах</button></td></tr>`).join("")||"<tr><td colspan='4'>Анги бүртгээгүй байна.</td></tr>"}</table></div>`;
 }
-function dashboard(){
- return `<div class="grid">
- <div class="card"><div class="muted">Нийт анги</div><h2>${db.classes.length}</h2></div>
- <div class="card"><div class="muted">Нийт сурагч</div><h2>${db.students.length}</h2></div>
- <div class="card"><div class="muted">Бүртгэлтэй багш</div><h2>${db.users.filter(u=>u.role==="teacher").length}</h2></div>
- <div class="card"><div class="muted">Ирцийн бүртгэл</div><h2>${db.attendance.length}</h2></div></div>
- <div class="panel"><h3>Системийн мэдээлэл</h3><p>Админ бүх анги, сурагч, багш болон ирцийн бүртгэлийг удирдана. Багш зөвхөн өөрт оноосон ангийн ирцийг бүртгэнэ.</p></div>`;
+
+window.addClass = async function() {
+  let n = document.getElementById("className").value.trim();
+  if (!n) return alert("Ангийн нэр оруулна уу.");
+  if (db.classes.some(c => c.name.toLowerCase() === n.toLowerCase())) return alert("Ийм анги бүртгэлтэй байна.");
+  db.classes.push({id:id(), name:n, teacherId:""});
+  await save();
+};
+
+window.deleteClass = async function(cid) {
+  if (!confirm("Энэ ангийг устгах уу?")) return;
+  db.classes = db.classes.filter(c => c.id !== cid);
+  db.students.forEach(s => { if (s.classId === cid) s.classId = ""; });
+  db.users.forEach(u => { if (u.classId === cid) u.classId = ""; });
+  await save();
+};
+
+function studentsPage() {
+  return `<div class="panel"><h2>Сурагч нэмэх</h2><div class="grid"><input id="studentName" placeholder="Овог нэр"><input id="studentCode" placeholder="Сурагчийн код (заавал биш)"><select id="studentClass">${classOptions()}</select><button onclick="addStudent()">Сурагч бүртгэх</button></div>
+  <h3>Сурагчдын жагсаалт</h3><table><tr><th>Нэр</th><th>Код</th><th>Анги</th><th></th></tr>${db.students.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.code||"-")}</td><td>${esc(className(s.classId))}</td><td><button class="danger smallbtn" onclick="deleteStudent('${s.id}')">Устгах</button></td></tr>`).join("")||"<tr><td colspan='4'>Сурагч алга.</td></tr>"}</table></div>`;
 }
-function classesPage(){
- return `<div class="panel"><h2>Анги удирдах</h2><div class="grid"><input id="className" placeholder="Жишээ: 9А анги"><button onclick="addClass()">Анги нэмэх</button></div>
- <table><tr><th>Ангийн нэр</th><th>Сурагч</th><th>Хариуцсан багш</th><th>Үйлдэл</th></tr>${db.classes.map(cl=>`<tr><td>${esc(cl.name)}</td><td>${db.students.filter(s=>s.classId===cl.id).length}</td><td>${esc((db.users.find(u=>u.id===cl.teacherId)||{}).name||"Томилоогүй")}</td><td><button class="danger smallbtn" onclick="deleteClass('${cl.id}')">Устгах</button></td></tr>`).join("")||"<tr><td colspan='4'>Анги бүртгээгүй байна.</td></tr>"}</table></div>`;
-}
-function addClass(){let n=document.getElementById("className").value.trim();if(!n)return alert("Ангийн нэр оруулна уу.");if(db.classes.some(c=>c.name.toLowerCase()===n.toLowerCase()))return alert("Ийм анги бүртгэлтэй байна.");db.classes.push({id:id(),name:n,teacherId:""});save();showTab("classes")}
-function deleteClass(cid){if(!confirm("Энэ ангийг устгах уу? Холбогдох сурагч, ирц мөн устахгүй; зөвхөн ангийн холбоос сална."))return;db.classes=db.classes.filter(c=>c.id!==cid);db.students.forEach(s=>{if(s.classId===cid)s.classId=""});db.users.forEach(u=>{if(u.classId===cid)u.classId=""});save();showTab("classes")}
-function studentsPage(){
- return `<div class="panel"><h2>Сурагч нэмэх</h2><div class="grid"><input id="studentName" placeholder="Овог нэр"><input id="studentCode" placeholder="Сурагчийн код (заавал биш)"><select id="studentClass">${classOptions()}</select><button onclick="addStudent()">Сурагч бүртгэх</button></div>
- <h3>Сурагчдын жагсаалт</h3><table><tr><th>Нэр</th><th>Код</th><th>Анги</th><th></th></tr>${db.students.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.code||"-")}</td><td>${esc(className(s.classId))}</td><td><button class="danger smallbtn" onclick="deleteStudent('${s.id}')">Устгах</button></td></tr>`).join("")||"<tr><td colspan='4'>Сурагч алга.</td></tr>"}</table></div>`;
-}
+
 function classOptions(){return `<option value="">Анги сонгох</option>`+db.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}
-function addStudent(){let n=document.getElementById("studentName").value.trim(),cl=document.getElementById("studentClass").value;if(!n||!cl)return alert("Нэр болон ангиа сонгоно уу.");db.students.push({id:id(),name:n,code:document.getElementById("studentCode").value.trim(),classId:cl});save();showTab("students")}
-function deleteStudent(sid){if(!confirm("Сурагчийг устгах уу?"))return;db.students=db.students.filter(s=>s.id!==sid);db.attendance=db.attendance.filter(a=>a.studentId!==sid);save();showTab("students")}
-function teachersPage(){
- const teachers=db.users.filter(u=>u.role==="teacher");
- return `<div class="panel"><h2>Багшийн бүртгэл</h2><div class="grid"><input id="teacherName" placeholder="Багшийн овог нэр"><input id="teacherUser" placeholder="Нэвтрэх нэр"><input id="teacherPass" placeholder="Түр нууц үг"><select id="teacherClass">${classOptions()}</select><button onclick="addTeacher()">Багш бүртгэх</button></div>
- <p class="muted">Нэг багшийг нэг үндсэн ангид онооно. Нэвтрэх нэр давхардах ёсгүй.</p>
- <table><tr><th>Багш</th><th>Нэвтрэх нэр</th><th>Хариуцсан анги</th><th></th></tr>${teachers.map(t=>`<tr><td>${esc(t.name)}</td><td>${esc(t.username)}</td><td><select onchange="assignTeacher('${t.id}',this.value)"><option value="">Томилоогүй</option>${db.classes.map(cl=>`<option value="${cl.id}" ${cl.teacherId===t.id?"selected":""}>${esc(cl.name)}</option>`).join("")}</select></td><td><button class="danger smallbtn" onclick="deleteTeacher('${t.id}')">Устгах</button></td></tr>`).join("")||"<tr><td colspan='4'>Багш бүртгээгүй байна.</td></tr>"}</table></div>`;
+
+window.addStudent = async function() {
+  let n = document.getElementById("studentName").value.trim(), cl = document.getElementById("studentClass").value;
+  if (!n || !cl) return alert("Нэр болон ангиа сонгоно уу.");
+  db.students.push({id:id(), name:n, code:document.getElementById("studentCode").value.trim(), classId:cl});
+  await save();
+};
+
+window.deleteStudent = async function(sid) {
+  if (!confirm("Сурагчийг устгах уу?")) return;
+  db.students = db.students.filter(s => s.id !== sid);
+  db.attendance = db.attendance.filter(a => a.studentId !== sid);
+  await save();
+};
+
+function teachersPage() {
+  const teachers = db.users.filter(u => u.role === "teacher");
+  return `<div class="panel"><h2>Багшийн бүртгэл</h2><div class="grid"><input id="teacherName" placeholder="Багшийн овог нэр"><input id="teacherUser" placeholder="Нэвтрэх нэр"><input id="teacherPass" placeholder="Түр нууц үг"><select id="teacherClass">${classOptions()}</select><button onclick="addTeacher()">Багш бүртгэх</button></div>
+  <p class="muted">Нэг багшийг нэг үндсэн ангид онооно. Нэвтрэх нэр давхардах ёсгүй.</p>
+  <table><tr><th>Багш</th><th>Нэвтрэх нэр</th><th>Хариуцсан анги</th><th></th></tr>${teachers.map(t=>`<tr><td>${esc(t.name)}</td><td>${esc(t.username)}</td><td><select onchange="assignTeacher('${t.id}',this.value)"><option value="">Томилоогүй</option>${db.classes.map(cl=>`<option value="${cl.id}" ${cl.teacherId===t.id?"selected":""}>${esc(cl.name)}</option>`).join("")}</select></td><td><button class="danger smallbtn" onclick="deleteTeacher('${t.id}')">Устгах</button></td></tr>`).join("")||"<tr><td colspan='4'>Багш бүртгээгүй байна.</td></tr>"}</table></div>`;
 }
-function addTeacher(){let n=document.getElementById("teacherName").value.trim(),u=document.getElementById("teacherUser").value.trim(),p=document.getElementById("teacherPass").value,cl=document.getElementById("teacherClass").value;if(!n||!u||!p||!cl)return alert("Бүх талбарыг бөглөнө үү.");if(db.users.some(x=>x.username===u))return alert("Энэ нэвтрэх нэр ашиглагдсан байна.");let t={id:id(),name:n,username:u,password:p,role:"teacher",classId:cl};db.users.push(t);let old=db.classes.find(c=>c.id===cl);if(old)old.teacherId=t.id;save();showTab("teachers")}
-function assignTeacher(tid,cid){db.classes.forEach(c=>{if(c.teacherId===tid)c.teacherId=""});let t=db.users.find(u=>u.id===tid);if(t)t.classId=cid;if(cid){let cl=db.classes.find(c=>c.id===cid);if(cl){if(cl.teacherId&&cl.teacherId!==tid){let prev=db.users.find(u=>u.id===cl.teacherId);if(prev)prev.classId=""}cl.teacherId=tid}}save();showTab("teachers")}
-function deleteTeacher(tid){if(!confirm("Багшийн эрхийг устгах уу?"))return;db.users=db.users.filter(u=>u.id!==tid);db.classes.forEach(c=>{if(c.teacherId===tid)c.teacherId=""});save();showTab("teachers")}
+
+window.addTeacher = async function() {
+  let n = document.getElementById("teacherName").value.trim(), u = document.getElementById("teacherUser").value.trim(), p = document.getElementById("teacherPass").value, cl = document.getElementById("teacherClass").value;
+  if (!n || !u || !p || !cl) return alert("Бүх талбарыг бөглөнө үү.");
+  if (db.users.some(x => x.username === u)) return alert("Энэ нэвтрэх нэр ашиглагдсан байна.");
+  let t = {id:id(), name:n, username:u, password:p, role:"teacher", classId:cl};
+  db.users.push(t);
+  let old = db.classes.find(c => c.id === cl);
+  if (old) old.teacherId = t.id;
+  await save();
+};
+
+window.assignTeacher = async function(tid, cid) {
+  db.classes.forEach(c => { if (c.teacherId === tid) c.teacherId = ""; });
+  let t = db.users.find(u => u.id === tid);
+  if (t) t.classId = cid;
+  if (cid) {
+    let cl = db.classes.find(c => c.id === cid);
+    if (cl) {
+      if (cl.teacherId && cl.teacherId !== tid) {
+        let prev = db.users.find(u => u.id === cl.teacherId);
+        if (prev) prev.classId = "";
+      }
+      cl.teacherId = tid;
+    }
+  }
+  await save();
+};
+
+window.deleteTeacher = async function(tid) {
+  if (!confirm("Багшийн эрхийг устгах уу?")) return;
+  db.users = db.users.filter(u => u.id !== tid);
+  db.classes.forEach(c => { if (c.teacherId === tid) c.teacherId = ""; });
+  await save();
+};
+
 function className(cid){return db.classes.find(c=>c.id===cid)?.name||"Анги сонгоогүй"}
 function myClass(){return db.classes.find(c=>c.teacherId===current.id)||db.classes.find(c=>c.id===current.classId)}
-function attendancePage(){
- const cl=myClass();if(!cl)return `<div class="panel"><h2>Ирц бүртгэх</h2><p>Танд анги оноогоогүй байна. Админтай холбогдоно уу.</p></div>`;
- const date=new Date().toISOString().slice(0,10),ss=db.students.filter(s=>s.classId===cl.id);
- return `<div class="panel"><h2>${esc(cl.name)} · Ирц бүртгэх</h2><label>Огноо</label><input type="date" id="attDate" value="${date}"><table><tr><th>Сурагч</th><th>Төлөв</th></tr>${ss.map(s=>{let a=db.attendance.find(a=>a.studentId===s.id&&a.date===date);return `<tr><td>${esc(s.name)}</td><td><select id="st_${s.id}"><option value="Ирсэн" ${a?.status==="Ирсэн"?"selected":""}>🟢 Ирсэн</option><option value="Чөлөөтэй" ${a?.status==="Чөлөөтэй"?"selected":""}>🔵 Чөлөөтэй</option><option value="Тасалсан" ${a?.status==="Тасалсан"?"selected":""}>🔴 Тасалсан</option><option value="Өвчтэй" ${a?.status==="Өвчтэй"?"selected":""}>🟡 Өвчтэй</option></select></td></tr>`}).join("")||"<tr><td colspan='2'>Энэ ангид сурагч бүртгээгүй байна.</td></tr>"}</table><button onclick="saveAttendance('${cl.id}')">Ирц хадгалах</button></div>`;
+
+function attendancePage() {
+  const cl = myClass();
+  if (!cl) return `<div class="panel"><h2>Ирц бүртгэх</h2><p>Танд анги оноогоогүй байна. Админтай холбогдоно уу.</p></div>`;
+  const date = new Date().toISOString().slice(0,10), ss = db.students.filter(s => s.classId === cl.id);
+  return `<div class="panel"><h2>${esc(cl.name)} · Ирц бүртгэх</h2><label>Огноо</label><input type="date" id="attDate" value="${date}"><table><tr><th>Сурагч</th><th>Төлөв</th></tr>${ss.map(s=>{let a=db.attendance.find(a=>a.studentId===s.id&&a.date===date);return `<tr><td>${esc(s.name)}</td><td><select id="st_${s.id}"><option value="Ирсэн" ${a?.status==="Ирсэн"?"selected":""}>🟢 Ирсэн</option><option value="Чөлөөтэй" ${a?.status==="Чөлөөтэй"?"selected":""}>🔵 Чөлөөтэй</option><option value="Тасалсан" ${a?.status==="Тасалсан"?"selected":""}>🔴 Тасалсан</option><option value="Өвчтэй" ${a?.status==="Өвчтэй"?"selected":""}>🟡 Өвчтэй</option></select></td></tr>`}).join("")||"<tr><td colspan='2'>Энэ ангид сурагч бүртгээгүй байна.</td></tr>"}</table><button onclick="saveAttendance('${cl.id}')">Ирц хадгалах</button></div>`;
 }
-function saveAttendance(cid){let date=document.getElementById("attDate").value;if(!date)return alert("Огноо сонгоно уу.");db.students.filter(s=>s.classId===cid).forEach(s=>{let status=document.getElementById("st_"+s.id)?.value;if(!status)return;let a=db.attendance.find(x=>x.studentId===s.id&&x.date===date);if(a){a.status=status;a.teacherId=current.id}else db.attendance.push({id:id(),studentId:s.id,classId:cid,date,status,teacherId:current.id})});save();alert("Ирц хадгалагдлаа.");showTab("attendance")}
-function recordsPage(teacherOnly){
- let list=teacherOnly?db.attendance.filter(a=>a.classId===myClass()?.id):db.attendance;
- return `<div class="panel"><h2>${teacherOnly?"Миний ангийн ирц":"Бүх ангийн ирцийн тайлан"}</h2><div class="grid"><input type="date" id="filterDate"><select id="filterClass"><option value="">Бүх анги</option>${db.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><button onclick="filterRecords(${teacherOnly})">Шүүх</button></div><div id="recordTable">${recordTable(list)}</div></div>`;
+
+window.saveAttendance = async function(cid) {
+  let date = document.getElementById("attDate").value;
+  if (!date) return alert("Огноо сонгоно уу.");
+  db.students.filter(s => s.classId === cid).forEach(s => {
+    let status = document.getElementById("st_" + s.id)?.value;
+    if (!status) return;
+    let a = db.attendance.find(x => x.studentId === s.id && x.date === date);
+    if (a) { a.status = status; a.teacherId = current.id; }
+    else db.attendance.push({id:id(), studentId:s.id, classId:cid, date, status, teacherId:current.id});
+  });
+  await save();
+  alert("Ирц үүлэн өгөгдлийн санд амжилттай хадгалагдлаа.");
+};
+
+function recordsPage(teacherOnly) {
+  let list = teacherOnly ? db.attendance.filter(a => a.classId === myClass()?.id) : db.attendance;
+  return `<div class="panel"><h2>${teacherOnly?"Миний ангийн ирц":"Бүх ангийн ирцийн тайлан"}</h2><div class="grid"><input type="date" id="filterDate"><select id="filterClass"><option value="">Бүх анги</option>${db.classes.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select><button onclick="filterRecords(${teacherOnly})">Шүүх</button></div><div id="recordTable">${recordTable(list)}</div></div>`;
 }
+
 function recordTable(list){return `<table><tr><th>Огноо</th><th>Анги</th><th>Сурагч</th><th>Ирц</th><th>Бүртгэсэн багш</th></tr>${list.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(a=>{let s=db.students.find(x=>x.id===a.studentId),t=db.users.find(x=>x.id===a.teacherId);return `<tr><td>${esc(a.date)}</td><td>${esc(className(a.classId))}</td><td>${esc(s?.name||"Устсан сурагч")}</td><td class="status ${a.status==="Ирсэн"?"present":a.status==="Тасалсан"?"absent":"late"}">${esc(a.status)}</td><td>${esc(t?.name||"-")}</td></tr>`}).join("")||"<tr><td colspan='5'>Бүртгэл олдсонгүй.</td></tr>"}</table>`}
-function filterRecords(teacherOnly){let list=teacherOnly?db.attendance.filter(a=>a.classId===myClass()?.id):db.attendance;let d=document.getElementById("filterDate").value,c=document.getElementById("filterClass").value;if(d)list=list.filter(a=>a.date===d);if(c)list=list.filter(a=>a.classId===c);document.getElementById("recordTable").innerHTML=recordTable(list)}
+
+window.filterRecords = function(teacherOnly) {
+  let list = teacherOnly ? db.attendance.filter(a => a.classId === myClass()?.id) : db.attendance;
+  let d = document.getElementById("filterDate").value, c = document.getElementById("filterClass").value;
+  if (d) list = list.filter(a => a.date === d);
+  if (c) list = list.filter(a => a.classId === c);
+  document.getElementById("recordTable").innerHTML = recordTable(list);
+};
 </script>
 </body>
 </html>
