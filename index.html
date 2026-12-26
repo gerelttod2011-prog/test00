@@ -1,61 +1,121 @@
 <!DOCTYPE html>
 <html lang="mn">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Сурагчдын ирцийн систем — Онлайн ирц бүртгэл</title>
+  <title>Сурагчдын ирцийн систем | Онлайн бүртгэл</title>
 
-<meta name="description" content="Сурагчдын ирц бүртгэлийн онлайн систем. Багш нар өдөр тутмын ирц бүртгэж, сургуулийн админ бүх ангийн ирцийн тайланг шууд хянах боломжтой.">
-<meta name="keywords" content="сурагчдын ирц, онлайн ирц, сургуулийн ирц, ирц бүртгэл, багшийн ирц, ирцийн тайлан, irts">
-<meta name="robots" content="index, follow">
-<meta name="author" content="Hongor">
-<meta name="google-site-verification" content="xaDzqQ7DkDkhK6gDuMJj__KJtkYdxqpUY1gPnsAueMI" />
+  <meta name="description" content="Сургуулийн сурагчдын ирц бүртгэлийн онлайн систем. Багш ирц бүртгэж, админ бүх ангийн мэдээллийг хянана.">
+  <meta name="keywords" content="сурагчдын ирц, онлайн ирц, сургуулийн систем">
+  <meta name="author" content="Hongor">
+  <meta name="robots" content="index, follow">
 
-<link rel="canonical" href="https://gerelttod2011-prog.github.io/test00/">
+  <link rel="canonical" href="https://gerelttod2011-prog.github.io/test00/">
+  <link rel="stylesheet" href="style.css">
 
-<meta property="og:type" content="website">
-<meta property="og:url" content="https://gerelttod2011-prog.github.io/test00/">
-<meta property="og:title" content="Сурагчдын ирцийн систем — Онлайн ирц бүртгэл">
-<meta property="og:description" content="Багш, сургуульд зориулсан сурагчдын ирц бүртгэл, хяналтын онлайн систем.">
-
-<link rel="stylesheet" href="style.css">
+  <meta property="og:title" content="Сурагчдын ирцийн систем">
+  <meta property="og:description" content="Онлайн ирц бүртгэл, хяналтын систем.">
+  <meta property="og:type" content="website">
 </head>
 
 <body>
 
 <header>
-<h1>📘 Сурагчдын ирцийн систем</h1>
-<div id="userInfo"></div>
+  <div class="header-content">
+    <h1>📘 Ирцийн систем</h1>
+    <div id="userInfo"></div>
+  </div>
 </header>
 
-<div class="wrap">
+<main class="wrap">
 
-<section id="loginView" class="panel login">
-<h2>Нэвтрэх</h2>
-<p id="dbStatus">Өгөгдлийн сантай холбогдож байна...</p>
+  <!-- НЭВТРЭХ ХЭСЭГ -->
+  <section id="loginView" class="panel login">
 
-<label>Нэвтрэх нэр</label>
-<input id="loginUser" autocomplete="username" placeholder="Нэвтрэх нэр">
+    <h2>Системд нэвтрэх</h2>
+    <p id="dbStatus">Өгөгдлийн сантай холбогдож байна...</p>
 
-<label>Нууц үг</label>
-<input id="loginPass" type="password" autocomplete="current-password" placeholder="Нууц үг">
+    <form onsubmit="event.preventDefault(); login();">
 
-<button onclick="login()">Нэвтрэх</button>
-<p id="loginError"></p>
-</section>
+      <label for="loginUser">Нэвтрэх нэр</label>
+      <input
+        id="loginUser"
+        type="text"
+        placeholder="Нэвтрэх нэрээ оруулна уу"
+        autocomplete="username"
+        required
+      >
 
-<section id="appView" class="hidden">
-<nav id="tabs"></nav>
-<div id="content"></div>
-</section>
+      <label for="loginPass">Нууц үг</label>
+      <input
+        id="loginPass"
+        type="password"
+        placeholder="Нууц үгээ оруулна уу"
+        autocomplete="current-password"
+        required
+      >
 
-<footer class="panel" style="max-width:600px;margin:24px auto;font-size:14px;color:#555;">
-<h3>Онлайн ирц бүртгэлийн систем гэж юу вэ?</h3>
-<p><strong>Сурагчдын ирцийн систем</strong> нь багш нар ангийнхаа сурагчдын өдөр тутмын ирц (ирсэн, чөлөөтэй, тасалсан, өвчтэй)-ийг гар утас болон компьютерээс шууд бүртгэх, сургуулийн админ нэгдсэн ирцийн тайланг бодит цаг хугацаанд хянах зориулалттай онлайн програм юм.</p>
+      <button type="submit">Нэвтрэх →</button>
+
+    </form>
+
+    <p id="loginError" role="alert"></p>
+
+    <div class="login-footer">
+      <small>Зөвхөн бүртгэлтэй хэрэглэгч нэвтрэх боломжтой.</small>
+    </div>
+
+  </section>
+
+  <!-- ҮНДСЭН СИСТЕМ -->
+  <section id="appView" class="hidden">
+
+    <nav id="tabs" aria-label="Үндсэн цэс"></nav>
+
+    <div id="content"></div>
+
+  </section>
+
+  <!-- ТАЙЛБАР -->
+  <section class="panel information">
+
+    <h2>Системийн тухай</h2>
+
+    <p>
+      Сурагчдын ирцийн систем нь багш нарт сурагчдын
+      өдөр тутмын ирцийг цахимаар бүртгэх,
+      сургуулийн админд бүх ангийн ирцийн мэдээллийг
+      хянах боломж олгодог онлайн систем юм.
+    </p>
+
+    <div class="grid">
+
+      <div class="card">
+        <h3>👨‍🏫 Багш</h3>
+        <p>Өөрт зөвшөөрөгдсөн ангиудын ирцийг бүртгэнэ.</p>
+      </div>
+
+      <div class="card">
+        <h3>🛡️ Админ</h3>
+        <p>Анги, сурагч, багш болон тайланг удирдана.</p>
+      </div>
+
+      <div class="card">
+        <h3>☁️ Онлайн сан</h3>
+        <p>Firebase мэдээллийн сантай холбогдоно.</p>
+      </div>
+
+    </div>
+
+  </section>
+
+</main>
+
+<footer>
+  <p>© 2026 Сурагчдын ирцийн систем</p>
+  <small>Онлайн ирц бүртгэл · Монгол улс</small>
 </footer>
-
-</div>
 
 <script type="module" src="script.js"></script>
 
