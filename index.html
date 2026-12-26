@@ -42,11 +42,12 @@ table{width:100%;border-collapse:collapse;margin-top:10px}th,td{text-align:left;
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getDatabase, ref, set, onValue } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAM-B_4NpIXmyjTDCW7j9kYRmafBAbGlKc",
   authDomain: "hongor-8d4c7.firebaseapp.com",
+  databaseURL: "https://hongor-8d4c7-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "hongor-8d4c7",
   storageBucket: "hongor-8d4c7.firebasestorage.app",
   messagingSenderId: "441995676489",
@@ -54,8 +55,8 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const firestore = getFirestore(app);
-const docRef = doc(firestore, "school_system", "main_data");
+const rtdb = getDatabase(app);
+const dataRef = ref(rtdb, "school_system");
 
 const initial = {
   users: [{id:"u_admin",username:"admin",password:"admin123",name:"Администратор",role:"admin",classId:""}],
@@ -67,9 +68,9 @@ let current = null;
 let activeTab = "";
 let ready = false;
 
-onSnapshot(docRef, async (snap) => {
+onValue(dataRef, async (snap) => {
   if (snap.exists()) {
-    const data = snap.data();
+    const data = snap.val();
     db = {
       users: data.users || initial.users,
       classes: data.classes || [],
@@ -77,7 +78,7 @@ onSnapshot(docRef, async (snap) => {
       attendance: data.attendance || []
     };
   } else {
-    await setDoc(docRef, db);
+    await set(dataRef, db);
   }
   ready = true;
   const st = document.getElementById("dbStatus");
@@ -85,12 +86,12 @@ onSnapshot(docRef, async (snap) => {
   if (current && activeTab) showTab(activeTab);
 }, (err) => {
   const st = document.getElementById("dbStatus");
-  if (st) st.textContent = "Холболтын алдаа: Firestore дүрмээ (Test mode) шалгана уу.";
+  if (st) st.textContent = "Холболтын алдаа: Realtime Database Rules (Test mode) шалгана уу.";
 });
 
 async function save() {
   try {
-    await setDoc(docRef, db);
+    await set(dataRef, db);
   } catch (e) {
     alert("Хадгалахад алдаа гарлаа: " + e.message);
   }
@@ -144,7 +145,7 @@ function dashboard() {
   <div class="card"><div class="muted">Нийт сурагч</div><h2>${db.students.length}</h2></div>
   <div class="card"><div class="muted">Бүртгэлтэй багш</div><h2>${db.users.filter(u=>u.role==="teacher").length}</h2></div>
   <div class="card"><div class="muted">Ирцийн бүртгэл</div><h2>${db.attendance.length}</h2></div></div>
-  <div class="panel"><h3>Системийн мэдээлэл</h3><p>Бүх мэдээлэл Firebase үүлэн өгөгдлийн санд шууд хадгалагдаж, бүх төхөөрөмж дээр зэрэг шинэчлэгдэнэ.</p></div>`;
+  <div class="panel"><h3>Системийн мэдээлэл</h3><p>Бүх мэдээлэл Firebase Realtime Database-д шууд хадгалагдаж, бүх төхөөрөмж дээр зэрэг шинэчлэгдэнэ.</p></div>`;
 }
 
 function classesPage() {
