@@ -1,0 +1,276 @@
+
+:root {
+  --navy: #101827;
+  --blue: #3978e8;
+  --bg: #f3f6fb;
+  --line: #e5eaf2;
+  --muted: #8491a5;
+  --text: #26364d;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #eef3fa, #e4ebf5);
+  color: var(--text);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+header {
+  background: linear-gradient(120deg, #101827, #243c5a);
+  color: white;
+  padding: 20px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 5px 25px #10182725;
+}
+
+header h1 {
+  font-size: 20px;
+  margin: 0;
+}
+
+.wrap {
+  max-width: 1150px;
+  margin: 30px auto;
+  padding: 0 16px;
+  min-height: 75vh;
+}
+
+.panel, .card {
+  background: rgba(255,255,255,.96);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 22px;
+  margin-bottom: 18px;
+  box-shadow: 0 8px 28px #24364b0c;
+  transition: .2s;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 30px #24364b15;
+}
+
+.login {
+  max-width: 430px;
+  margin: 8vh auto;
+  padding: 32px;
+}
+
+.login-icon {
+  width: 65px;
+  height: 65px;
+  border-radius: 18px;
+  background: #eaf0fa;
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+}
+
+.login h2 {
+  color: #172b46;
+  font-size: 27px;
+  margin-bottom: 0;
+}
+
+label {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  margin-top: 12px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
+  gap: 14px;
+}
+
+input, select {
+  width: 100%;
+  padding: 13px;
+  margin: 6px 0;
+  border: 1px solid #dce4ef;
+  border-radius: 11px;
+  background: #f9fbfe;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+
+input:focus, select:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #3978e81c;
+}
+
+button {
+  width: 100%;
+  padding: 12px 17px;
+  margin: 5px 0;
+  border: none;
+  border-radius: 11px;
+  background: linear-gradient(120deg,#3978e8,#2459b8);
+  color: white;
+  font-weight: bold;
+  cursor: pointer;
+  transition: .2s;
+}
+
+button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 5px 15px #3978e840;
+}
+
+button.secondary {
+  background: #eaf0fa;
+  color: #31527d;
+}
+
+button.danger {
+  background: #dc4545;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-bottom: 20px;
+}
+
+nav button {
+  width: auto;
+  padding: 11px 18px;
+  margin: 0;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.error {
+  color: #dc4545;
+  font-size: 13px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 15px;
+}
+
+th, td {
+  text-align: left;
+  padding: 13px;
+  border-bottom: 1px solid #e9edf4;
+}
+
+th {
+  background: #f0f4fa;
+  color: #425873;
+  font-weight: 700;
+}
+
+tr:hover td {
+  background: #f8faff;
+}
+
+.status {
+  font-weight: bold;
+}
+
+.present {
+  color: #15945b;
+}
+
+.absent {
+  color: #dc4545;
+}
+
+.late {
+  color: #c58b25;
+}
+
+.smallbtn {
+  width: auto;
+  padding: 8px 13px;
+  font-size: 13px;
+}
+
+.notice {
+  background: #fff8e9;
+  border: 1px solid #f3dfad;
+  padding: 13px;
+  border-radius: 12px;
+  margin-bottom: 15px;
+}
+
+footer {
+  text-align: center;
+  padding: 20px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media(max-width:600px) {
+  header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 17px;
+  }
+
+  header h1 {
+    font-size: 17px;
+  }
+
+  .wrap {
+    margin: 15px auto;
+    padding: 0 10px;
+  }
+
+  .panel, .card {
+    padding: 15px;
+    border-radius: 14px;
+  }
+
+  .login {
+    margin: 5vh auto;
+  }
+
+  th, td {
+    padding: 9px;
+    font-size: 12px;
+  }
+
+  nav button {
+    flex: 1;
+    font-size: 12px;
+    padding: 10px;
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+}
