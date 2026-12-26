@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Сурагчдын ирцийн систем</title>
+<title>Сурагчдын ирцийн систем — Онлайн ирц бүртгэл</title>
 
-<meta name="description" content="Сурагчдын ирц бүртгэлийн онлайн систем. Багш нар ирц бүртгэж, админ бүх ангийн ирцийг хянах боломжтой.">
-<meta name="keywords" content="сурагчдын ирц, онлайн ирц, сургуулийн ирц, ирц бүртгэл">
+<meta name="description" content="Сурагчдын ирц бүртгэлийн онлайн систем. Багш нар өдөр тутмын ирц бүртгэж, сургуулийн админ бүх ангийн ирцийн тайланг шууд хянах боломжтой.">
+<meta name="keywords" content="сурагчдын ирц, онлайн ирц, сургуулийн ирц, ирц бүртгэл, багшийн ирц, ирцийн тайлан, irts">
 <meta name="robots" content="index, follow">
 <meta name="author" content="Hongor">
 <meta name="google-site-verification" content="xaDzqQ7DkDkhK6gDuMJj__KJtkYdxqpUY1gPnsAueMI" />
@@ -15,8 +15,9 @@
 <link rel="canonical" href="https://github.io">
 
 <meta property="og:type" content="website">
-<meta property="og:title" content="Сурагчдын ирцийн систем">
-<meta property="og:description" content="Сургуулийн онлайн ирц бүртгэлийн систем.">
+<meta property="og:url" content="https://github.io">
+<meta property="og:title" content="Сурагчдын ирцийн систем — Онлайн ирц бүртгэл">
+<meta property="og:description" content="Багш, сургуульд зориулсан сурагчдын ирц бүртгэл, хяналтын онлайн систем.">
 
 <link rel="stylesheet" href="style.css">
 </head>
@@ -35,10 +36,10 @@
 <p id="dbStatus">Өгөгдлийн сантай холбогдож байна...</p>
 
 <label>Нэвтрэх нэр</label>
-<input id="loginUser" placeholder="Нэвтрэх нэр">
+<input id="loginUser" autocomplete="username" placeholder="Нэвтрэх нэр">
 
 <label>Нууц үг</label>
-<input id="loginPass" type="password" placeholder="Нууц үг">
+<input id="loginPass" type="password" autocomplete="current-password" placeholder="Нууц үг">
 
 <button onclick="login()">Нэвтрэх</button>
 <p id="loginError"></p>
@@ -48,6 +49,11 @@
 <nav id="tabs"></nav>
 <div id="content"></div>
 </section>
+
+<footer class="panel" style="max-width:600px;margin:24px auto;font-size:14px;color:#555;">
+<h3>Онлайн ирц бүртгэлийн систем гэж юу вэ?</h3>
+<p><strong>Сурагчдын ирцийн систем</strong> нь багш нар ангийнхаа сурагчдын өдөр тутмын ирц (ирсэн, чөлөөтэй, тасалсан, өвчтэй)-ийг гар утас болон компьютерээс шууд бүртгэх, сургуулийн админ нэгдсэн ирцийн тайланг бодит цаг хугацаанд хянах зориулалттай онлайн програм юм.</p>
+</footer>
 
 </div>
 
