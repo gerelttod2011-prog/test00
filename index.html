@@ -1,55 +1,56 @@
-
 <!DOCTYPE html>
 <html lang="mn">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101827">
-  <title>Сурагчдын ирцийн систем</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Сурагчдын ирцийн систем</title>
+
+<meta name="description" content="Сурагчдын ирц бүртгэлийн онлайн систем. Багш нар ирц бүртгэж, админ бүх ангийн ирцийг хянах боломжтой.">
+
+<meta name="keywords" content="сурагчдын ирц, онлайн ирц, сургуулийн ирц, ирц бүртгэл">
+
+<meta name="robots" content="index, follow">
+<meta name="author" content="Hongor">
+
+<link rel="canonical" href="https://USERNAME.github.io/REPOSITORY/">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Сурагчдын ирцийн систем">
+<meta property="og:description" content="Сургуулийн онлайн ирц бүртгэлийн систем.">
+
+<link rel="stylesheet" href="style.css">
 </head>
+
 <body>
 
 <header>
-  <h1>📘 Сурагчдын ирц бүртгэлийн систем</h1>
-  <div id="userInfo"></div>
+<h1>📘 Сурагчдын ирцийн систем</h1>
+<div id="userInfo"></div>
 </header>
 
 <div class="wrap">
 
-  <section id="loginView" class="panel login">
-    <div class="login-icon">📚</div>
-    <h2>Тавтай морил!</h2>
-    <p class="muted">Системд нэвтрэх</p>
+<section id="loginView" class="panel login">
+<h2>Нэвтрэх</h2>
+<p id="dbStatus">Өгөгдлийн сантай холбогдож байна...</p>
 
-    <p class="muted" id="dbStatus">
-      Өгөгдлийн сантай холбогдож байна...
-    </p>
+<label>Нэвтрэх нэр</label>
+<input id="loginUser" placeholder="Нэвтрэх нэр">
 
-    <label>Нэвтрэх нэр</label>
-    <input id="loginUser" autocomplete="username"
-           placeholder="Нэвтрэх нэр">
+<label>Нууц үг</label>
+<input id="loginPass" type="password" placeholder="Нууц үг">
 
-    <label>Нууц үг</label>
-    <input id="loginPass" type="password"
-           autocomplete="current-password"
-           placeholder="Нууц үг">
+<button onclick="login()">Нэвтрэх</button>
+<p id="loginError"></p>
+</section>
 
-    <button onclick="login()">Нэвтрэх →</button>
-
-    <p id="loginError" class="error"></p>
-  </section>
-
-  <section id="appView" class="hidden">
-    <nav id="tabs"></nav>
-    <div id="content"></div>
-  </section>
+<section id="appView" class="hidden">
+<nav id="tabs"></nav>
+<div id="content"></div>
+</section>
 
 </div>
-
-<footer>
-  <p>© 2026 Сурагчдын ирцийн систем</p>
-</footer>
 
 <script type="module" src="script.js"></script>
 
