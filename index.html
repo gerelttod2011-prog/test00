@@ -87,6 +87,7 @@
       <form onsubmit="event.preventDefault(); sendAiMessage();" style="display: flex; flex-direction: column; gap: 8px;">
         <textarea id="aiInput" rows="2" dir="ltr" placeholder="Асуултаа бичнэ үү..." style="width: 100%; padding: 12px; font-size: 16px; border-radius: 9px;" required></textarea>
         <button id="aiSendBtn" type="submit" style="margin: 0;">Илгээх</button>
+        <button type="button" class="danger" onclick="clearAiHistory()" style="margin: 0;">🗑 Яриа устгах</button>
       </form>
     </div>
 
@@ -132,7 +133,7 @@
   <small>Онлайн ирц бүртгэл · Монгол улс</small>
 </footer>
 
-<script type="module" src="script.js"></script>
+<script type="module" src="script.js?v=3"></script>
 
 </body>
 </html>
