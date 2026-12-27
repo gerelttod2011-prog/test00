@@ -1,7 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
 import { getDatabase, ref, onValue, update, push, set, remove } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-database.js";
 import {
-  getAuth, initializeAuth, inMemoryPersistence, browserSessionPersistence, setPersistence,
+  getAuth, initializeAuth, inMemoryPersistence, setPersistence,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
@@ -38,7 +38,7 @@ const ai = getAI(app, { backend: new GoogleAIBackend() });
 const model = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite" });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
-const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {}, aiLogs: {} });
+const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {}, aiLogs: {}, loginLogs: {} });
 
 let db = emptyDb();
 let current = null;
@@ -123,7 +123,7 @@ function stopListening() {
 }
 
 function listenAsAdmin() {
-  ["users", "classes", "students", "attendance", "aiLogs"].forEach(key =>
+  ["users", "classes", "students", "attendance", "aiLogs", "loginLogs"].forEach(key =>
     listen(key, v => { db[key] = v || {}; })
   );
 }
@@ -157,17 +157,89 @@ function listenAsTeacher(uid) {
 
 // НЭВТРЭХ / ГАРАХ
 window.login = async function() {
-  $("loginError").textContent = "";
+  const btn = document.querySelector("#loginView button");
+  btn.disabled = true;
+  $("loginError").textContent = "Байршил тогтоож байна...";
+  let position;
   try {
-    await setPersistence(auth, browserSessionPersistence);
-    await signInWithEmailAndPassword(auth, $("loginUser").value.trim(), $("loginPass").value);
+    position = await bestPosition();
+  } catch (e) {
+    $("loginError").textContent = e.code === 1
+      ? "Байршлаа зөвшөөрөхгүй бол нэвтрэх боломжгүй."
+      : "Байршил тогтоож чадсангүй. GPS-ээ асаагаад дахин оролдоно уу.";
+    btn.disabled = false;
+    return;
+  }
+  try {
+    $("loginError").textContent = "";
+    await setPersistence(auth, inMemoryPersistence);
+    const { user } = await signInWithEmailAndPassword(auth, $("loginUser").value.trim(), $("loginPass").value);
+    saveLoginLog(user, position);
   } catch (e) {
     console.error(e);
     $("loginError").textContent = "Email эсвэл нууц үг буруу байна.";
   }
+  btn.disabled = false;
 };
 
 window.logout = () => signOut(auth);
+
+// БАЙРШИЛ БА ТӨХӨӨРӨМЖ
+function bestPosition() {
+  return new Promise((ok, fail) => {
+    let best = null, lastError = new Error("Байршил олдсонгүй");
+    const done = () => {
+      navigator.geolocation.clearWatch(id);
+      clearTimeout(timer);
+      best ? ok(best) : fail(lastError);
+    };
+    const id = navigator.geolocation.watchPosition(p => {
+      if (!best || p.coords.accuracy < best.coords.accuracy) best = p;
+      if (p.coords.accuracy <= 10) done();
+    }, e => { lastError = e; if (e.code === 1) done(); },
+    { enableHighAccuracy: true, maximumAge: 0 });
+    const timer = setTimeout(done, 20000);
+  });
+}
+
+async function deviceName() {
+  const ua = navigator.userAgent;
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad"
+    : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows"
+    : /Mac/.test(ua) ? "Mac" : "Бусад";
+  const browser = /Edg/.test(ua) ? "Edge" : /OPR/.test(ua) ? "Opera"
+    : /SamsungBrowser/.test(ua) ? "Samsung Internet"
+    : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Chrome|CriOS/.test(ua) ? "Chrome"
+    : /Safari/.test(ua) ? "Safari" : "Бусад";
+  let model = "";
+  try {
+    model = (await navigator.userAgentData?.getHighEntropyValues(["model"]))?.model || "";
+  } catch (e) {}
+  return [os, model, browser].filter(Boolean).join(" · ");
+}
+
+async function saveLoginLog(user, position) {
+  const { latitude: lat, longitude: lon, accuracy } = position.coords;
+  const log = {
+    uid: user.uid, email: user.email, time: Date.now(),
+    lat, lon, accuracy: Math.round(accuracy)
+  };
+  log.device = await deviceName();
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=mn&lat=${lat}&lon=${lon}`);
+    const a = (await res.json()).address || {};
+    log.city = a.city || a.state || "";
+    log.district = a.city_district || a.county || a.district || "";
+    log.khoroo = a.quarter || a.suburb || a.neighbourhood || "";
+  } catch (e) {
+    console.warn("Хаяг:", e.message);
+  }
+  try {
+    await set(push(ref(rtdb, "school/loginLogs")), log);
+  } catch (e) {
+    console.error(e);
+  }
+}
 
 onAuthStateChanged(auth, user => {
   stopListening();
@@ -207,7 +279,7 @@ onAuthStateChanged(auth, user => {
 
 // ЦЭС
 const TABS = {
-  admin: [["dashboard", "Хянах самбар"], ["classes", "Анги"], ["students", "Сурагч"], ["teachers", "Багш"], ["records", "Ирцийн тайлан"], ["ailogs", "AI лог"]],
+  admin: [["dashboard", "Хянах самбар"], ["classes", "Анги"], ["students", "Сурагч"], ["teachers", "Багш"], ["records", "Ирцийн тайлан"], ["logins", "Нэвтрэлт"], ["ailogs", "AI лог"]],
   teacher: [["attendance", "Ирц бүртгэх"], ["myrecords", "Миний ангиудын ирц"]]
 };
 
@@ -228,7 +300,8 @@ function render() {
   if (!current || !activeTab) return;
   const pages = {
     dashboard, classes: classesPage, students: studentsPage, teachers: teachersPage,
-    records: recordsPage, myrecords: recordsPage, attendance: attendancePage, ailogs: aiLogsPage
+    records: recordsPage, myrecords: recordsPage, attendance: attendancePage,
+    ailogs: aiLogsPage, logins: loginsPage
   };
   const banner = statusMsg ? `<div id="flashBox" class="toast">✅ ${esc(statusMsg)}</div>` : "";
   $("content").innerHTML = banner + pages[activeTab]();
@@ -366,6 +439,24 @@ window.deleteTeacher = function(uid) {
   if (!confirm("Багшийн эрхийг устгах уу?")) return;
   run(() => remove(ref(rtdb, "school/users/" + uid)), "Багшийн эрх устгагдлаа.");
 };
+
+// НЭВТРЭЛТИЙН БҮРТГЭЛ (зөвхөн админ харна)
+function loginsPage() {
+  const rows = list(db.loginLogs).sort((a, b) => b.time - a.time).map(l => `
+    <tr>
+      <td>${esc(new Date(l.time).toLocaleString("sv-SE"))}</td>
+      <td>${esc(db.users[l.uid]?.name || l.email)}</td>
+      <td>${esc(l.device || "-")}</td>
+      <td>${esc(l.city || "-")}</td>
+      <td>${esc(l.district || "-")}</td>
+      <td>${esc(l.khoroo || "-")}</td>
+      <td><a href="https://maps.google.com/?q=${Number(l.lat)},${Number(l.lon)}" target="_blank">${Number(l.lat).toFixed(5)}, ${Number(l.lon).toFixed(5)}</a> (±${Number(l.accuracy)}м)</td>
+    </tr>`).join("");
+  return `<div class="panel"><h2>Нэвтрэлтийн бүртгэл</h2><table>
+    <tr><th>Огноо, цаг</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>Аймаг/хот</th><th>Дүүрэг</th><th>Хороо</th><th>GPS</th></tr>
+    ${rows || "<tr><td colspan='7'>Бүртгэл алга.</td></tr>"}
+  </table><small>Хаягийн мэдээлэл © OpenStreetMap</small></div>`;
+}
 
 // AI ЛОГ: хориотой асуулт (зөвхөн админ харна)
 function aiLogsPage() {
