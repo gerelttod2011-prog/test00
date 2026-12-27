@@ -164,13 +164,12 @@ window.login = async function() {
   try {
     position = await getPosition();
   } catch (e) {
-    $("loginError").textContent = e.code === 1
-      ? "Байршлаа зөвшөөрөхгүй бол нэвтрэх боломжгүй."
-      : e.code === 3
-        ? "Байршил тогтоох хугацаа хэтэрлээ. Цонхны ойр очоод дахин оролдоно уу."
-        : "Байршил олдсонгүй. GPS болон интернэтээ шалгаад дахин оролдоно уу.";
-    btn.disabled = false;
-    return;
+    if (e.code === 1) {
+      $("loginError").textContent = "Байршлаа зөвшөөрөхгүй бол нэвтрэх боломжгүй.";
+      btn.disabled = false;
+      return;
+    }
+    position = null; // олдоогүй: нэвтрүүлээд ард нь үргэлжлүүлэн хайна
   }
   try {
     $("loginError").textContent = "";
@@ -195,7 +194,7 @@ async function getPosition() {
     return await get({ enableHighAccuracy: false, maximumAge: 600000, timeout: 8000 });
   } catch (e) {
     if (e.code === 1) throw e; // зөвшөөрөөгүй
-    return get({ enableHighAccuracy: true, maximumAge: 600000, timeout: 30000 });
+    return get({ enableHighAccuracy: true, maximumAge: 600000, timeout: 10000 });
   }
 }
 
@@ -278,7 +277,15 @@ async function startTracking(user, firstPosition) {
     }
   };
 
-  await save(firstPosition);
+  if (firstPosition) {
+    await save(firstPosition);
+  } else {
+    try {
+      await set(path, { uid: user.uid, email: user.email, device, loginTime, time: Date.now() });
+    } catch (e) {
+      console.error(e);
+    }
+  }
   lastSaved = 0; // эхний нарийвчилсан байршлыг шууд хадгална
   if (auth.currentUser?.uid !== user.uid) return;
   stopTracking();
@@ -497,7 +504,7 @@ function loginsPage() {
       <td>${esc(l.city || "-")}</td>
       <td>${esc(l.district || "-")}</td>
       <td>${esc(l.khoroo || "-")}</td>
-      <td><a href="https://maps.google.com/?q=${Number(l.lat)},${Number(l.lon)}" target="_blank">${Number(l.lat).toFixed(5)}, ${Number(l.lon).toFixed(5)}</a> (±${Number(l.accuracy)}м)</td>
+      <td>${l.lat ? `<a href="https://maps.google.com/?q=${Number(l.lat)},${Number(l.lon)}" target="_blank">${Number(l.lat).toFixed(5)}, ${Number(l.lon).toFixed(5)}</a> (±${Number(l.accuracy)}м)` : "Байршил олдоогүй, хайж байна"}</td>
     </tr>`).join("");
   return `<div class="panel"><h2>Нэвтрэлтийн бүртгэл</h2><table>
     <tr><th>Сүүлд шинэчилсэн</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>Аймаг/хот</th><th>Дүүрэг</th><th>Хороо</th><th>GPS</th></tr>
