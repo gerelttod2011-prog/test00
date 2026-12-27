@@ -240,11 +240,17 @@ async function startTracking(user, firstPosition) {
   const device = await deviceName();
   const path = ref(rtdb, `school/loginLogs/${user.uid}_${deviceId()}`);
   const loginTime = Date.now();
-  let lastSaved = 0, lastPlace = null, address = {};
+  let lastSaved = 0, lastAccuracy = Infinity, lastPlace = null, address = {};
 
   const save = async ({ coords }) => {
-    if (auth.currentUser?.uid !== user.uid || Date.now() - lastSaved < 30000) return;
+    if (auth.currentUser?.uid !== user.uid) return;
+    const age = Date.now() - lastSaved;
+    // Нарийвчлал 2 дахин сайжирвал шууд, бусад үед 30 секунд тутам хадгална
+    if (age < 30000 && coords.accuracy > lastAccuracy / 2) return;
+    // Саяхны нарийн байршлыг бүдүүн утгаар дарахгүй
+    if (age < 120000 && coords.accuracy > 200 && coords.accuracy > lastAccuracy * 3) return;
     lastSaved = Date.now();
+    lastAccuracy = coords.accuracy;
     const { latitude: lat, longitude: lon, accuracy } = coords;
     // Мэдэгдэхүйц (≈50м) шилжсэн үед л хаягийг дахин асууна
     if (!lastPlace || Math.abs(lat - lastPlace.lat) > 0.0005 || Math.abs(lon - lastPlace.lon) > 0.0007) {
