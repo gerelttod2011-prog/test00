@@ -159,10 +159,11 @@ function listenAsTeacher(uid) {
 window.login = async function() {
   const btn = document.querySelector("#loginView button");
   btn.disabled = true;
-  $("loginError").textContent = "Байршил тогтоож байна...";
+  $("loginError").textContent = "Нэвтэрч байна...";
   let position;
   try {
-    position = await bestPosition();
+    position = await new Promise((ok, fail) => navigator.geolocation.getCurrentPosition(ok, fail,
+      { enableHighAccuracy: false, maximumAge: 600000, timeout: 10000 }));
   } catch (e) {
     $("loginError").textContent = e.code === 1
       ? "Байршлаа зөвшөөрөхгүй бол нэвтрэх боломжгүй."
@@ -218,7 +219,9 @@ async function deviceName() {
   return [os, model, browser].filter(Boolean).join(" · ");
 }
 
-async function saveLoginLog(user, position) {
+async function saveLoginLog(user, quickPosition) {
+  // Нарийвчлалтай байршлыг ард нь тогтооно, болохгүй бол түргэн авсныг хадгална
+  const position = await bestPosition().catch(() => quickPosition);
   const { latitude: lat, longitude: lon, accuracy } = position.coords;
   const log = {
     uid: user.uid, email: user.email, time: Date.now(),
