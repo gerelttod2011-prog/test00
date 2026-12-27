@@ -38,7 +38,7 @@ const ai = getAI(app, { backend: new GoogleAIBackend() });
 const model = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite" });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
-const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {} });
+const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {}, aiLogs: {} });
 
 let db = emptyDb();
 let current = null;
@@ -123,7 +123,7 @@ function stopListening() {
 }
 
 function listenAsAdmin() {
-  ["users", "classes", "students", "attendance"].forEach(key =>
+  ["users", "classes", "students", "attendance", "aiLogs"].forEach(key =>
     listen(key, v => { db[key] = v || {}; })
   );
 }
@@ -207,7 +207,7 @@ onAuthStateChanged(auth, user => {
 
 // ЦЭС
 const TABS = {
-  admin: [["dashboard", "Хянах самбар"], ["classes", "Анги"], ["students", "Сурагч"], ["teachers", "Багш"], ["records", "Ирцийн тайлан"]],
+  admin: [["dashboard", "Хянах самбар"], ["classes", "Анги"], ["students", "Сурагч"], ["teachers", "Багш"], ["records", "Ирцийн тайлан"], ["ailogs", "AI лог"]],
   teacher: [["attendance", "Ирц бүртгэх"], ["myrecords", "Миний ангиудын ирц"]]
 };
 
@@ -228,7 +228,7 @@ function render() {
   if (!current || !activeTab) return;
   const pages = {
     dashboard, classes: classesPage, students: studentsPage, teachers: teachersPage,
-    records: recordsPage, myrecords: recordsPage, attendance: attendancePage
+    records: recordsPage, myrecords: recordsPage, attendance: attendancePage, ailogs: aiLogsPage
   };
   const banner = statusMsg ? `<div id="flashBox" class="toast">✅ ${esc(statusMsg)}</div>` : "";
   $("content").innerHTML = banner + pages[activeTab]();
@@ -367,6 +367,24 @@ window.deleteTeacher = function(uid) {
   run(() => remove(ref(rtdb, "school/users/" + uid)), "Багшийн эрх устгагдлаа.");
 };
 
+// AI ЛОГ: хориотой асуулт (зөвхөн админ харна)
+function aiLogsPage() {
+  const rows = list(db.aiLogs).sort((a, b) => b.time - a.time).map(l => `
+    <tr>
+      <td>${esc(new Date(l.time).toLocaleString("sv-SE"))}</td>
+      <td>${esc(l.name || "-")}</td>
+      <td>${esc(l.email)}</td>
+      <td>${esc(l.text)}</td>
+    </tr>`).join("");
+  return `<div class="panel">
+    <h2>AI-д бичсэн хориотой асуултууд</h2>
+    <table>
+      <tr><th>Цаг</th><th>Нэр</th><th>Email</th><th>Бичсэн зүйл</th></tr>
+      ${rows || "<tr><td colspan='4'>Бүртгэл алга.</td></tr>"}
+    </table>
+  </div>`;
+}
+
 // ИРЦ
 window.changeAttClass = v => { selectedAttClass = v; render(); };
 window.changeAttDate = v => { if (v) { selectedAttDate = v; render(); } };
@@ -501,6 +519,22 @@ window.clearAiHistory = function() {
   $("aiChatBox").innerHTML = aiGreeting;
 };
 
+const AI_BLOCKED_WORDS = /\b(code|script|javascript|html|css|hack|password)\b|эх код|код өг|кодыг өг|нууц үг|хакер/i;
+
+async function logBlocked(question) {
+  try {
+    await set(push(ref(rtdb, "school/aiLogs")), {
+      uid: current.uid,
+      email: auth.currentUser.email,
+      name: current.name || "-",
+      text: question.slice(0, 500),
+      time: Date.now()
+    });
+  } catch (e) {
+    console.error("AI log:", e);
+  }
+}
+
 window.sendAiMessage = async function() {
   const input = $("aiInput");
   const btn = $("aiSendBtn");
@@ -532,12 +566,19 @@ window.sendAiMessage = async function() {
       }))
     };
     const prompt = `Чи бол "Сурагчдын ирцийн систем"-ийн туслах. Монгол хэлээр товч, эелдэг хариулна уу.
+Зөвхөн доорх мэдээлэлд үндэслэн ирцийн асуултад хариулна. Системийн код чамд байхгүй. Чи өгөгдөл нэмэх, өөрчлөх, устгах боломжгүй тул хийсэн гэж бүү хэл. Код, нууц үг, хакердах, системийн дотоод бүтцийн талаар асуувал зөвхөн BLOCKED гэсэн нэг үг бичнэ. Бусад хүсэлтэд чадахгүй гэдгээ шууд хэлнэ.
 Системийн мэдээлэл (JSON): ${JSON.stringify(summary)}
 Өнөөдрийн өмнөх яриа (JSON): ${JSON.stringify(aiHistory)}
 Асуулт: ${question}`;
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
+    const text = AI_BLOCKED_WORDS.test(question)
+      ? "BLOCKED"
+      : (await model.generateContent(prompt)).response.text();
     if (current?.uid !== uid) return;
+    if (/^\s*BLOCKED/.test(text)) {
+      answer.textContent = "Уучлаарай, энэ боломжгүй.";
+      await logBlocked(question);
+      return;
+    }
     answer.innerHTML = aiAnswerHtml(text);
     saveAiHistory(uid, question, text);
   } catch (err) {
