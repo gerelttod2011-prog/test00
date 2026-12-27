@@ -1,29 +1,41 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getDatabase, ref, onValue, update, push, set, remove } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
+import { getDatabase, ref, onValue, update, push, set, remove } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-database.js";
 import {
   getAuth, initializeAuth, inMemoryPersistence, browserSessionPersistence, setPersistence,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut
-} from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
+import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js";
 
 // FIREBASE ТОХИРГОО
 const firebaseConfig = {
   apiKey: "AIzaSyAM-B_4NpIXmyjTDCW7j9kYRmafBAbGlKc",
   authDomain: "hongor-8d4c7.firebaseapp.com",
-  databaseURL: "https://hongor-8d4c7-default-rtdb.asia-southeast1.firebasedatabase.app",
+  databaseURL: "ЭНД_DATABASE_URL_ХУУЛНА", // Console > Realtime Database дээрх хаяг
   projectId: "hongor-8d4c7",
   storageBucket: "hongor-8d4c7.firebasestorage.app",
   messagingSenderId: "441995676489",
   appId: "1:441995676489:web:b548c82e2681e8fcdb6898"
 };
+// Console > App Check хэсгээс авах reCAPTCHA Enterprise site key (AI-д шаардлагатай)
+const RECAPTCHA_SITE_KEY = "";
 
-// Админы UID (нууц биш, rules дээрхтэй ижил байна)
 const ADMIN_UID = "AZIkwRvCX5gPjftq4teI6mvHIsV2";
 
 const app = initializeApp(firebaseConfig);
+if (RECAPTCHA_SITE_KEY) {
+  initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
+    isTokenAutoRefreshEnabled: true
+  });
+}
 const auth = getAuth(app);
 const rtdb = getDatabase(app);
-// Багш бүртгэхэд админ гарчихгүйн тулд тусдаа холболт
 const helperAuth = initializeAuth(initializeApp(firebaseConfig, "helper"), { persistence: inMemoryPersistence });
+
+// GEMINI AI
+const ai = getAI(app, { backend: new GoogleAIBackend() });
+const model = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite" });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
 const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {} });
@@ -44,7 +56,8 @@ const $ = x => document.getElementById(x);
 // Нэвтрэх талбарыг email болгох
 $("loginUser").type = "email";
 $("loginUser").placeholder = "Email хаягаа оруулна уу";
-document.querySelector('label[for="loginUser"]').textContent = "Email";
+const userLabel = document.querySelector('label[for="loginUser"]');
+if (userLabel) userLabel.textContent = "Email";
 
 // ТУСЛАХ ФУНКЦ
 function esc(s) {
@@ -54,8 +67,9 @@ function esc(s) {
 }
 
 const list = obj => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
-const classList = () => list(db.classes).sort((a, b) => a.name.localeCompare(b.name));
-const studentsOf = cid => list(db.students[cid]).sort((a, b) => a.name.localeCompare(b.name));
+const byName = (a, b) => String(a.name).localeCompare(String(b.name));
+const classList = () => list(db.classes).sort(byName);
+const studentsOf = cid => list(db.students[cid]).sort(byName);
 const teachers = () => list(db.users);
 const className = cid => db.classes[cid]?.name || "Анги сонгоогүй";
 const myClasses = () => classList().filter(c => current?.classIds?.[c.id]);
@@ -125,7 +139,7 @@ function listenAsTeacher(uid) {
     }
 
     current = { ...current, ...snap.val(), classIds: snap.val().classIds || {} };
-    $("userInfo").firstChild.textContent = `${current.name} · Багш `;
+    $("userInfo").querySelector("span").textContent = `${current.name} · Багш`;
 
     classSubs.forEach(off => off());
     classSubs = [];
@@ -163,13 +177,13 @@ onAuthStateChanged(auth, user => {
   selectedAttClass = "";
   statusMsg = "";
 
-  document.querySelector("#loginView form").reset();
+  document.querySelector("#loginView form")?.reset();
   $("tabs").innerHTML = "";
   $("content").innerHTML = "";
   $("appView").classList.toggle("hidden", !user);
   $("loginView").classList.toggle("hidden", !!user);
   document.querySelector(".information")?.classList.toggle("hidden", !!user);
-  $("dbStatus").textContent = "Админ эсвэл бүртгэлтэй багшийн эрхээр нэвтэрнэ.";
+  if ($("dbStatus")) $("dbStatus").textContent = "Админ эсвэл бүртгэлтэй багшийн эрхээр нэвтэрнэ.";
 
   if (!user) {
     $("userInfo").textContent = "";
@@ -182,8 +196,8 @@ onAuthStateChanged(auth, user => {
   current = { uid: user.uid, role: isAdmin ? "admin" : "teacher", name: isAdmin ? "Администратор" : "", classIds: {} };
 
   $("userInfo").innerHTML =
-    `<span>${isAdmin ? "Администратор · Админ " : "Багш "}</span>
-    <button class="smallbtn secondary" onclick="logout()">Гарах</button>`;
+    `<span>${isAdmin ? "Администратор · Админ" : "Багш"}</span>
+     <button class="smallbtn secondary" onclick="logout()">Гарах</button>`;
 
   buildTabs();
   if (isAdmin) listenAsAdmin();
@@ -211,7 +225,6 @@ window.showTab = function(tab) {
 
 function render() {
   if (!current || !activeTab) return;
-
   const pages = {
     dashboard, classes: classesPage, students: studentsPage, teachers: teachersPage,
     records: recordsPage, myrecords: recordsPage, attendance: attendancePage
@@ -230,22 +243,22 @@ function dashboard() {
 
 // АНГИ
 function classesPage() {
-  return `
-    <div class="panel">
-      <h2>Анги удирдах</h2>
-      <input id="className" placeholder="Жишээ: 9А анги">
-      <button onclick="addClass()">+ Анги нэмэх</button>
-      <table>
-        <tr><th>Анги</th><th>Сурагч</th><th>Багш</th><th>Үйлдэл</th></tr>
-        ${classList().map(c => `
-          <tr>
-            <td>${esc(c.name)}</td>
-            <td>${studentsOf(c.id).length}</td>
-            <td>${esc(teachers().filter(t => t.classIds?.[c.id]).map(t => t.name).join(", ") || "Томилоогүй")}</td>
-            <td><button class="danger smallbtn" onclick="deleteClass('${c.id}')">Устгах</button></td>
-          </tr>`).join("") || "<tr><td colspan='4'>Анги алга.</td></tr>"}
-      </table>
-    </div>`;
+  const rows = classList().map(c => `
+    <tr>
+      <td>${esc(c.name)}</td>
+      <td>${studentsOf(c.id).length}</td>
+      <td>${esc(teachers().filter(t => t.classIds?.[c.id]).map(t => t.name).join(", ") || "Томилоогүй")}</td>
+      <td><button class="danger smallbtn" onclick="deleteClass('${c.id}')">Устгах</button></td>
+    </tr>`).join("");
+  return `<div class="panel">
+    <h2>Анги удирдах</h2>
+    <input id="className" placeholder="Жишээ: 9А анги">
+    <button onclick="addClass()">+ Анги нэмэх</button>
+    <table>
+      <tr><th>Анги</th><th>Сурагч</th><th>Багш</th><th>Үйлдэл</th></tr>
+      ${rows || "<tr><td colspan='4'>Анги алга.</td></tr>"}
+    </table>
+  </div>`;
 }
 
 window.addClass = function() {
@@ -264,26 +277,25 @@ window.deleteClass = function(cid) {
 
 // СУРАГЧ
 function studentsPage() {
-  const all = classList().flatMap(c => studentsOf(c.id).map(s => ({ ...s, classId: c.id })));
-  return `
-    <div class="panel">
-      <h2>Сурагч нэмэх</h2>
-      <input id="studentName" placeholder="Овог нэр">
-      <input id="studentCode" placeholder="Сурагчийн код">
-      <select id="studentClass"><option value="">Анги сонгох</option>${options(classList())}</select>
-      <button onclick="addStudent()">Сурагч бүртгэх</button>
-      <h3>Сурагчдын жагсаалт</h3>
-      <table>
-        <tr><th>Нэр</th><th>Код</th><th>Анги</th><th>Үйлдэл</th></tr>
-        ${all.map(s => `
-          <tr>
-            <td>${esc(s.name)}</td>
-            <td>${esc(s.code || "-")}</td>
-            <td>${esc(className(s.classId))}</td>
-            <td><button class="danger smallbtn" onclick="deleteStudent('${s.classId}','${s.id}')">Устгах</button></td>
-          </tr>`).join("") || "<tr><td colspan='4'>Сурагч алга.</td></tr>"}
-      </table>
-    </div>`;
+  const rows = classList().flatMap(c => studentsOf(c.id).map(s => `
+    <tr>
+      <td>${esc(s.name)}</td>
+      <td>${esc(s.code || "-")}</td>
+      <td>${esc(c.name)}</td>
+      <td><button class="danger smallbtn" onclick="deleteStudent('${c.id}','${s.id}')">Устгах</button></td>
+    </tr>`)).join("");
+  return `<div class="panel">
+    <h2>Сурагч нэмэх</h2>
+    <input id="studentName" placeholder="Овог нэр">
+    <input id="studentCode" placeholder="Сурагчийн код">
+    <select id="studentClass"><option value="">Анги сонгох</option>${options(classList())}</select>
+    <button onclick="addStudent()">Сурагч бүртгэх</button>
+    <h3>Сурагчдын жагсаалт</h3>
+    <table>
+      <tr><th>Нэр</th><th>Код</th><th>Анги</th><th>Үйлдэл</th></tr>
+      ${rows || "<tr><td colspan='4'>Сурагч алга.</td></tr>"}
+    </table>
+  </div>`;
 }
 
 window.addStudent = function() {
@@ -303,45 +315,41 @@ window.deleteStudent = function(cid, sid) {
 
 // БАГШ
 function teachersPage() {
-  return `
-    <div class="panel">
-      <h2>Багш бүртгэх</h2>
-      <input id="teacherName" placeholder="Багшийн овог нэр">
-      <input id="teacherEmail" type="email" placeholder="Багшийн email">
-      <input id="teacherPass" type="password" placeholder="Нууц үг (6-аас дээш тэмдэгт)" autocomplete="new-password">
-      <label>Хариуцах ангиуд</label>
-      <select id="teacherClasses" multiple size="5">${options(classList())}</select>
-      <button onclick="addTeacher()">Багш бүртгэх</button>
-      <h3>Бүртгэлтэй багш нар</h3>
-      <table>
-        <tr><th>Нэр</th><th>Email</th><th>Хариуцах анги</th><th>Үйлдэл</th></tr>
-        ${teachers().map(t => `
-          <tr>
-            <td>${esc(t.name)}</td>
-            <td>${esc(t.email)}</td>
-            <td>
-              <select multiple size="3" onchange="assignTeacher('${t.id}', this)">
-                ${classList().map(c => `<option value="${c.id}" ${t.classIds?.[c.id] ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
-              </select>
-            </td>
-            <td><button class="danger smallbtn" onclick="deleteTeacher('${t.id}')">Устгах</button></td>
-          </tr>`).join("") || "<tr><td colspan='4'>Багш алга.</td></tr>"}
-      </table>
-    </div>`;
+  const rows = teachers().map(t => `
+    <tr>
+      <td>${esc(t.name)}</td>
+      <td>${esc(t.email)}</td>
+      <td><select multiple onchange="assignTeacher('${t.id}', this)">
+        ${classList().map(c => `<option value="${c.id}" ${t.classIds?.[c.id] ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+      </select></td>
+      <td><button class="danger smallbtn" onclick="deleteTeacher('${t.id}')">Устгах</button></td>
+    </tr>`).join("");
+  return `<div class="panel">
+    <h2>Багш бүртгэх</h2>
+    <input id="teacherName" placeholder="Нэр">
+    <input id="teacherEmail" type="email" placeholder="Email">
+    <input id="teacherPass" type="password" placeholder="Нууц үг (6+)">
+    <label for="teacherClasses">Хариуцах ангиуд</label>
+    <select id="teacherClasses" multiple>${options(classList())}</select>
+    <button onclick="addTeacher()">Багш бүртгэх</button>
+    <h3>Бүртгэлтэй багш нар</h3>
+    <table>
+      <tr><th>Нэр</th><th>Email</th><th>Хариуцах анги</th><th>Үйлдэл</th></tr>
+      ${rows || "<tr><td colspan='4'>Багш алга.</td></tr>"}
+    </table>
+  </div>`;
 }
 
 const selectedIds = select => Object.fromEntries([...select.selectedOptions].map(o => [o.value, true]));
 
-window.addTeacher = async function() {
+window.addTeacher = function() {
   const name = $("teacherName").value.trim();
   const email = $("teacherEmail").value.trim();
   const password = $("teacherPass").value;
   const classIds = selectedIds($("teacherClasses"));
-
   if (!name || !email || password.length < 6 || !Object.keys(classIds).length) {
     return alert("Нэр, email, 6-аас дээш тэмдэгттэй нууц үг, дор хаяж нэг анги оруулна уу.");
   }
-
   run(async () => {
     const { user } = await createUserWithEmailAndPassword(helperAuth, email, password);
     await set(ref(rtdb, "school/users/" + user.uid), { name, email, classIds });
@@ -369,45 +377,43 @@ function attendancePage() {
     return `<div class="panel"><h2>Ирц бүртгэх</h2><p>Танд анги оноогоогүй байна. Админтай холбогдоно уу.</p></div>`;
   }
   if (!classes.some(c => c.id === selectedAttClass)) selectedAttClass = classes[0].id;
-
   const cid = selectedAttClass;
   const students = studentsOf(cid);
   const saved = db.attendance[cid]?.[`${selectedAttDate}_${selectedAttPeriod}`] || {};
-
-  return `
-    <div class="panel">
-      <h2>Ирц бүртгэх</h2>
-      <label>Анги сонгох</label>
-      <select onchange="changeAttClass(this.value)">${options(classes, cid)}</select>
-      <label>Огноо сонгох</label>
-      <input type="date" value="${esc(selectedAttDate)}" onchange="changeAttDate(this.value)">
-      <label>Хичээлийн цаг</label>
-      <select onchange="changeAttPeriod(this.value)">${periodOptions(selectedAttPeriod)}</select>
-      <table>
-        <tr><th>№</th><th>Сурагч</th><th>Ирцийн төлөв</th></tr>
-        ${students.map((s, i) => `
-          <tr>
-            <td>${i + 1}</td>
-            <td>${esc(s.name)}</td>
-            <td><select id="st_${s.id}">
-              ${STATUSES.map(([v, icon]) => `<option value="${v}" ${saved[s.id]?.status === v ? "selected" : ""}>${icon} ${v}</option>`).join("")}
-            </select></td>
-          </tr>`).join("") || "<tr><td colspan='3'>Сурагч бүртгээгүй байна.</td></tr>"}
-      </table>
-      <button onclick="saveAttendance('${cid}')" ${students.length ? "" : "disabled"}>Ирц хадгалах</button>
-    </div>`;
+  const rows = students.map((s, i) => `
+    <tr>
+      <td>${i + 1}</td>
+      <td>${esc(s.name)}</td>
+      <td><select id="st_${s.id}">
+        <option value="">Сонгох</option>
+        ${STATUSES.map(([v, icon]) => `<option value="${v}" ${saved[s.id]?.status === v ? "selected" : ""}>${icon} ${v}</option>`).join("")}
+      </select></td>
+    </tr>`).join("");
+  return `<div class="panel">
+    <h2>Ирц бүртгэх</h2>
+    <label>Анги сонгох</label>
+    <select onchange="changeAttClass(this.value)">${options(classes, cid)}</select>
+    <label>Огноо сонгох</label>
+    <input type="date" value="${selectedAttDate}" onchange="changeAttDate(this.value)">
+    <label>Хичээлийн цаг</label>
+    <select onchange="changeAttPeriod(this.value)">${periodOptions(selectedAttPeriod)}</select>
+    <table>
+      <tr><th>№</th><th>Сурагч</th><th>Ирцийн төлөв</th></tr>
+      ${rows || "<tr><td colspan='3'>Сурагч бүртгээгүй байна.</td></tr>"}
+    </table>
+    <button onclick="saveAttendance('${cid}')" ${students.length ? "" : "disabled"}>Ирц хадгалах</button>
+  </div>`;
 }
 
 window.saveAttendance = function(cid) {
   const date = selectedAttDate;
   const period = selectedAttPeriod;
   const changes = {};
-
   studentsOf(cid).forEach(s => {
     const status = $("st_" + s.id)?.value;
     if (status) changes[s.id] = { status, teacherId: current.uid, teacherName: current.name };
   });
-
+  if (!Object.keys(changes).length) return alert("Ирцийн төлөв сонгоно уу.");
   run(() => update(ref(rtdb, `school/attendance/${cid}/${date}_${period}`), changes),
     `${date} өдрийн ${period}-р цагийн ирц хадгалагдлаа.`);
 };
@@ -415,34 +421,30 @@ window.saveAttendance = function(cid) {
 // ТАЙЛАН
 function recordsPage() {
   const classes = current.role === "admin" ? classList() : myClasses();
-  return `
-    <div class="panel">
-      <h2>${current.role === "admin" ? "Бүх ангийн ирцийн тайлан" : "Миний ангиудын ирц"}</h2>
-      <label>Огноо</label>
-      <input type="date" id="filterDate">
-      <label>Анги</label>
-      <select id="filterClass"><option value="">Бүх анги</option>${options(classes)}</select>
-      <label>Хичээлийн цаг</label>
-      <select id="filterPeriod"><option value="">Бүх цаг</option>${periodOptions("")}</select>
-      <button onclick="filterRecords()">Шүүх</button>
-      <div id="recordTable">${recordTable(allRecords())}</div>
-    </div>`;
+  return `<div class="panel">
+    <h2>${current.role === "admin" ? "Бүх ангийн ирцийн тайлан" : "Миний ангиудын ирц"}</h2>
+    <label>Огноо</label><input type="date" id="filterDate">
+    <label>Анги</label><select id="filterClass"><option value="">Бүх анги</option>${options(classes)}</select>
+    <label>Хичээлийн цаг</label><select id="filterPeriod"><option value="">Бүх цаг</option>${periodOptions("")}</select>
+    <button onclick="filterRecords()">Шүүх</button>
+    <div id="recordTable">${recordTable(allRecords())}</div>
+  </div>`;
 }
 
 function recordTable(records) {
-  return `
-    <table>
-      <tr><th>Огноо</th><th>Цаг</th><th>Анги</th><th>Сурагч</th><th>Ирц</th><th>Багш</th></tr>
-      ${records.sort((a, b) => b.date.localeCompare(a.date) || a.period - b.period).map(a => `
-        <tr>
-          <td>${esc(a.date)}</td>
-          <td>${esc(a.period)}-р цаг</td>
-          <td>${esc(className(a.classId))}</td>
-          <td>${esc(db.students[a.classId]?.[a.studentId]?.name || "Устсан сурагч")}</td>
-          <td>${esc(a.status)}</td>
-          <td>${esc(a.teacherName || "-")}</td>
-        </tr>`).join("") || "<tr><td colspan='6'>Бүртгэл олдсонгүй.</td></tr>"}
-    </table>`;
+  const rows = records.sort((a, b) => b.date.localeCompare(a.date) || a.period - b.period).map(a => `
+    <tr>
+      <td>${esc(a.date)}</td>
+      <td>${esc(a.period)}-р цаг</td>
+      <td>${esc(className(a.classId))}</td>
+      <td>${esc(db.students[a.classId]?.[a.studentId]?.name || "Устсан сурагч")}</td>
+      <td>${esc(a.status)}</td>
+      <td>${esc(a.teacherName || "-")}</td>
+    </tr>`).join("");
+  return `<table>
+    <tr><th>Огноо</th><th>Цаг</th><th>Анги</th><th>Сурагч</th><th>Ирц</th><th>Багш</th></tr>
+    ${rows || "<tr><td colspan='6'>Бүртгэл олдсонгүй.</td></tr>"}
+  </table>`;
 }
 
 window.filterRecords = function() {
@@ -452,4 +454,50 @@ window.filterRecords = function() {
   $("recordTable").innerHTML = recordTable(allRecords().filter(a =>
     (!date || a.date === date) && (!cid || a.classId === cid) && (!period || a.period === period)
   ));
+};
+
+// AI ТУСЛАХ
+window.sendAiMessage = async function() {
+  const input = $("aiInput");
+  const btn = $("aiSendBtn");
+  const chatBox = $("aiChatBox");
+  const question = input.value.trim();
+  if (!question || !current) return;
+
+  chatBox.insertAdjacentHTML("beforeend", `<div style="margin-top:8px;text-align:right"><strong>Та:</strong> ${esc(question)}</div>`);
+  input.value = "";
+  input.disabled = btn.disabled = true;
+
+  const answer = document.createElement("div");
+  answer.style.marginTop = "8px";
+  answer.textContent = "AI бодож байна...";
+  chatBox.appendChild(answer);
+
+  try {
+    const summary = {
+      today: new Date().toLocaleDateString("en-CA"),
+      userRole: current.role,
+      classes: classList().map(c => ({ name: c.name, studentCount: studentsOf(c.id).length })),
+      records: allRecords().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 100).map(r => ({
+        date: r.date,
+        period: r.period,
+        class: className(r.classId),
+        student: db.students[r.classId]?.[r.studentId]?.name || "Тодорхойгүй",
+        status: r.status
+      }))
+    };
+    const prompt = `Чи бол "Сурагчдын ирцийн систем"-ийн туслах. Монгол хэлээр товч, эелдэг хариулна уу.
+Системийн мэдээлэл (JSON): ${JSON.stringify(summary)}
+Асуулт: ${question}`;
+    const result = await model.generateContent(prompt);
+    answer.innerHTML = `<strong>✨ AI:</strong> ${esc(result.response.text()).replace(/\n/g, "<br>")}`;
+  } catch (err) {
+    console.error("AI Error:", err);
+    answer.textContent = "Алдаа гарлаа: " + err.message;
+    answer.style.color = "red";
+  } finally {
+    input.disabled = btn.disabled = false;
+    input.focus();
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
 };
