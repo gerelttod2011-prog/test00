@@ -162,12 +162,13 @@ window.login = async function() {
   $("loginError").textContent = "Нэвтэрч байна...";
   let position;
   try {
-    position = await new Promise((ok, fail) => navigator.geolocation.getCurrentPosition(ok, fail,
-      { enableHighAccuracy: false, maximumAge: 600000, timeout: 10000 }));
+    position = await getPosition();
   } catch (e) {
     $("loginError").textContent = e.code === 1
       ? "Байршлаа зөвшөөрөхгүй бол нэвтрэх боломжгүй."
-      : "Байршил тогтоож чадсангүй. GPS-ээ асаагаад дахин оролдоно уу.";
+      : e.code === 3
+        ? "Байршил тогтоох хугацаа хэтэрлээ. Цонхны ойр очоод дахин оролдоно уу."
+        : "Байршил олдсонгүй. GPS болон интернэтээ шалгаад дахин оролдоно уу.";
     btn.disabled = false;
     return;
   }
@@ -186,6 +187,18 @@ window.login = async function() {
 window.logout = () => signOut(auth);
 
 // БАЙРШИЛ БА ТӨХӨӨРӨМЖ
+// Эхлээд сүлжээгээр түргэн, болохгүй бол GPS-ээр удаан хүлээнэ
+async function getPosition() {
+  const get = options => new Promise((ok, fail) =>
+    navigator.geolocation.getCurrentPosition(ok, fail, options));
+  try {
+    return await get({ enableHighAccuracy: false, maximumAge: 600000, timeout: 8000 });
+  } catch (e) {
+    if (e.code === 1) throw e; // зөвшөөрөөгүй
+    return get({ enableHighAccuracy: true, maximumAge: 600000, timeout: 30000 });
+  }
+}
+
 async function deviceName() {
   const ua = navigator.userAgent;
   const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad"
