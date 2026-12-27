@@ -489,6 +489,18 @@ function saveAiHistory(uid, q, a) {
   }
 }
 
+window.clearAiHistory = function() {
+  if (!current || $("aiSendBtn").disabled) return;
+  if (!confirm("AI-тай хийсэн яриаг устгах уу?")) return;
+  try {
+    localStorage.removeItem(aiKey(current.uid));
+  } catch (e) {
+    console.error(e);
+  }
+  aiHistory = [];
+  $("aiChatBox").innerHTML = aiGreeting;
+};
+
 window.sendAiMessage = async function() {
   const input = $("aiInput");
   const btn = $("aiSendBtn");
