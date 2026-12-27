@@ -307,3 +307,14 @@ footer {
     padding: 10px;
   }
 }
+#aiInput {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  direction: ltr !important;
+}
+
+#aiSendBtn {
+  flex: 0 0 auto !important;
+  width: auto !important;
+}
