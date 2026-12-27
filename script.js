@@ -11,7 +11,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gst
 const firebaseConfig = {
   apiKey: "AIzaSyAM-B_4NpIXmyjTDCW7j9kYRmafBAbGlKc",
   authDomain: "hongor-8d4c7.firebaseapp.com",
-  databaseURL: "ЭНД_DATABASE_URL_ХУУЛНА", // Console > Realtime Database дээрх хаяг
+  databaseURL: "https://hongor-8d4c7-default-rtdb.asia-southeast1.firebasedatabase.app",
   projectId: "hongor-8d4c7",
   storageBucket: "hongor-8d4c7.firebasestorage.app",
   messagingSenderId: "441995676489",
