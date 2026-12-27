@@ -175,7 +175,7 @@ window.login = async function() {
     $("loginError").textContent = "";
     await setPersistence(auth, inMemoryPersistence);
     const { user } = await signInWithEmailAndPassword(auth, $("loginUser").value.trim(), $("loginPass").value);
-    saveLoginLog(user, position);
+    startTracking(user, position);
   } catch (e) {
     console.error(e);
     $("loginError").textContent = "Email эсвэл нууц үг буруу байна.";
@@ -186,23 +186,6 @@ window.login = async function() {
 window.logout = () => signOut(auth);
 
 // БАЙРШИЛ БА ТӨХӨӨРӨМЖ
-function bestPosition() {
-  return new Promise((ok, fail) => {
-    let best = null, lastError = new Error("Байршил олдсонгүй");
-    const done = () => {
-      navigator.geolocation.clearWatch(id);
-      clearTimeout(timer);
-      best ? ok(best) : fail(lastError);
-    };
-    const id = navigator.geolocation.watchPosition(p => {
-      if (!best || p.coords.accuracy < best.coords.accuracy) best = p;
-      if (p.coords.accuracy <= 10) done();
-    }, e => { lastError = e; if (e.code === 1) done(); },
-    { enableHighAccuracy: true, maximumAge: 0 });
-    const timer = setTimeout(done, 20000);
-  });
-}
-
 async function deviceName() {
   const ua = navigator.userAgent;
   const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad"
@@ -219,29 +202,69 @@ async function deviceName() {
   return [os, model, browser].filter(Boolean).join(" · ");
 }
 
-async function saveLoginLog(user, quickPosition) {
-  // Нарийвчлалтай байршлыг ард нь тогтооно, болохгүй бол түргэн авсныг хадгална
-  const position = await bestPosition().catch(() => quickPosition);
-  const { latitude: lat, longitude: lon, accuracy } = position.coords;
-  const log = {
-    uid: user.uid, email: user.email, time: Date.now(),
-    lat, lon, accuracy: Math.round(accuracy)
+// Нэг хэрэглэгч + нэг төхөөрөмж = нэг мөр. Сайт нээлттэй үед байршлыг шинэчилнэ.
+let trackId = null;
+
+function stopTracking() {
+  if (trackId !== null) navigator.geolocation.clearWatch(trackId);
+  trackId = null;
+}
+
+function deviceId() {
+  let id = "";
+  try {
+    id = localStorage.getItem("deviceId") || "";
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem("deviceId", id);
+    }
+  } catch (e) {}
+  return id || "unknown";
+}
+
+async function startTracking(user, firstPosition) {
+  stopTracking();
+  const device = await deviceName();
+  const path = ref(rtdb, `school/loginLogs/${user.uid}_${deviceId()}`);
+  const loginTime = Date.now();
+  let lastSaved = 0, lastPlace = null, address = {};
+
+  const save = async ({ coords }) => {
+    if (auth.currentUser?.uid !== user.uid || Date.now() - lastSaved < 30000) return;
+    lastSaved = Date.now();
+    const { latitude: lat, longitude: lon, accuracy } = coords;
+    // Мэдэгдэхүйц (≈50м) шилжсэн үед л хаягийг дахин асууна
+    if (!lastPlace || Math.abs(lat - lastPlace.lat) > 0.0005 || Math.abs(lon - lastPlace.lon) > 0.0007) {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=mn&lat=${lat}&lon=${lon}`);
+        const a = (await res.json()).address || {};
+        address = {
+          city: a.city || a.state || "",
+          district: a.city_district || a.county || a.district || "",
+          khoroo: a.quarter || a.suburb || a.neighbourhood || ""
+        };
+        lastPlace = { lat, lon };
+      } catch (e) {
+        console.warn("Хаяг:", e.message);
+      }
+    }
+    if (auth.currentUser?.uid !== user.uid) return;
+    try {
+      await set(path, {
+        uid: user.uid, email: user.email, device, loginTime, time: Date.now(),
+        lat, lon, accuracy: Math.round(accuracy), ...address
+      });
+    } catch (e) {
+      console.error(e);
+    }
   };
-  log.device = await deviceName();
-  try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=mn&lat=${lat}&lon=${lon}`);
-    const a = (await res.json()).address || {};
-    log.city = a.city || a.state || "";
-    log.district = a.city_district || a.county || a.district || "";
-    log.khoroo = a.quarter || a.suburb || a.neighbourhood || "";
-  } catch (e) {
-    console.warn("Хаяг:", e.message);
-  }
-  try {
-    await set(push(ref(rtdb, "school/loginLogs")), log);
-  } catch (e) {
-    console.error(e);
-  }
+
+  await save(firstPosition);
+  lastSaved = 0; // эхний нарийвчилсан байршлыг шууд хадгална
+  if (auth.currentUser?.uid !== user.uid) return;
+  stopTracking();
+  trackId = navigator.geolocation.watchPosition(save, e => console.warn("Байршил:", e.message),
+    { enableHighAccuracy: true, maximumAge: 0 });
 }
 
 onAuthStateChanged(auth, user => {
@@ -261,6 +284,7 @@ onAuthStateChanged(auth, user => {
   if ($("dbStatus")) $("dbStatus").textContent = "Админ эсвэл бүртгэлтэй багшийн эрхээр нэвтэрнэ.";
 
   if (!user) {
+    stopTracking();
     $("userInfo").textContent = "";
     $("loginError").textContent = pendingLoginError;
     pendingLoginError = "";
@@ -272,6 +296,7 @@ onAuthStateChanged(auth, user => {
 
   $("userInfo").innerHTML =
     `<span>${isAdmin ? "Администратор · Админ" : "Багш"}</span>
+     <small class="muted">📍 Байршил шинэчлэгдэж байна</small>
      <button class="smallbtn secondary" onclick="logout()">Гарах</button>`;
 
   loadAiHistory(user.uid);
@@ -456,7 +481,7 @@ function loginsPage() {
       <td><a href="https://maps.google.com/?q=${Number(l.lat)},${Number(l.lon)}" target="_blank">${Number(l.lat).toFixed(5)}, ${Number(l.lon).toFixed(5)}</a> (±${Number(l.accuracy)}м)</td>
     </tr>`).join("");
   return `<div class="panel"><h2>Нэвтрэлтийн бүртгэл</h2><table>
-    <tr><th>Огноо, цаг</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>Аймаг/хот</th><th>Дүүрэг</th><th>Хороо</th><th>GPS</th></tr>
+    <tr><th>Сүүлд шинэчилсэн</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>Аймаг/хот</th><th>Дүүрэг</th><th>Хороо</th><th>GPS</th></tr>
     ${rows || "<tr><td colspan='7'>Бүртгэл алга.</td></tr>"}
   </table><small>Хаягийн мэдээлэл © OpenStreetMap</small></div>`;
 }
