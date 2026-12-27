@@ -199,6 +199,7 @@ onAuthStateChanged(auth, user => {
     `<span>${isAdmin ? "Администратор · Админ" : "Багш"}</span>
      <button class="smallbtn secondary" onclick="logout()">Гарах</button>`;
 
+  loadAiHistory(user.uid);
   buildTabs();
   if (isAdmin) listenAsAdmin();
   else listenAsTeacher(user.uid);
@@ -457,6 +458,37 @@ window.filterRecords = function() {
 };
 
 // AI ТУСЛАХ
+// Санах ой: тухайн өдрийн сүүлийн 10 асуулт, хариултыг энэ төхөөрөмжид хадгална
+let aiHistory = [];
+const aiGreeting = $("aiChatBox").innerHTML;
+const aiKey = uid => "aiHistory_" + uid;
+const aiToday = () => new Date().toLocaleDateString("en-CA");
+
+const aiQuestionHtml = q => `<div style="margin-top:8px;text-align:right"><strong>Та:</strong> ${esc(q)}</div>`;
+const aiAnswerHtml = a => `<strong>✨ AI:</strong> ${esc(a).replace(/\n/g, "<br>")}`;
+
+function loadAiHistory(uid) {
+  aiHistory = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem(aiKey(uid)));
+    if (saved?.date === aiToday()) aiHistory = saved.items;
+  } catch (e) {
+    console.error(e);
+  }
+  $("aiChatBox").innerHTML = aiGreeting + aiHistory.map(h =>
+    aiQuestionHtml(h.q) + `<div style="margin-top:8px">${aiAnswerHtml(h.a)}</div>`
+  ).join("");
+}
+
+function saveAiHistory(uid, q, a) {
+  aiHistory = [...aiHistory, { q, a }].slice(-10);
+  try {
+    localStorage.setItem(aiKey(uid), JSON.stringify({ date: aiToday(), items: aiHistory }));
+  } catch (e) {
+    console.error(e);
+  }
+}
+
 window.sendAiMessage = async function() {
   const input = $("aiInput");
   const btn = $("aiSendBtn");
@@ -464,7 +496,8 @@ window.sendAiMessage = async function() {
   const question = input.value.trim();
   if (!question || !current) return;
 
-  chatBox.insertAdjacentHTML("beforeend", `<div style="margin-top:8px;text-align:right"><strong>Та:</strong> ${esc(question)}</div>`);
+  const uid = current.uid;
+  chatBox.insertAdjacentHTML("beforeend", aiQuestionHtml(question));
   input.value = "";
   input.disabled = btn.disabled = true;
 
@@ -488,9 +521,13 @@ window.sendAiMessage = async function() {
     };
     const prompt = `Чи бол "Сурагчдын ирцийн систем"-ийн туслах. Монгол хэлээр товч, эелдэг хариулна уу.
 Системийн мэдээлэл (JSON): ${JSON.stringify(summary)}
+Өнөөдрийн өмнөх яриа (JSON): ${JSON.stringify(aiHistory)}
 Асуулт: ${question}`;
     const result = await model.generateContent(prompt);
-    answer.innerHTML = `<strong>✨ AI:</strong> ${esc(result.response.text()).replace(/\n/g, "<br>")}`;
+    const text = result.response.text();
+    if (current?.uid !== uid) return;
+    answer.innerHTML = aiAnswerHtml(text);
+    saveAiHistory(uid, question, text);
   } catch (err) {
     console.error("AI Error:", err);
     answer.textContent = "Алдаа гарлаа: " + err.message;
