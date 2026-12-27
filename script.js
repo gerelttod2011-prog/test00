@@ -18,7 +18,7 @@ const firebaseConfig = {
   appId: "1:441995676489:web:b548c82e2681e8fcdb6898"
 };
 // Console > App Check хэсгээс авах reCAPTCHA Enterprise site key (AI-д шаардлагатай)
-const RECAPTCHA_SITE_KEY = "";
+const RECAPTCHA_SITE_KEY = "6Lewo1EuAAAAAMURc4NYkMhvQJz8c0snKRvSHB9H";
 
 const ADMIN_UID = "AZIkwRvCX5gPjftq4teI6mvHIsV2";
 
