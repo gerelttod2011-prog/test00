@@ -64,6 +64,17 @@
 
     <p id="loginError" role="alert"></p>
 
+    <details>
+      <summary>Бүртгэл үүсгэх</summary>
+      <form onsubmit="event.preventDefault(); register();">
+        <input id="regName" placeholder="Овог нэр" maxlength="80" required>
+        <input id="regEmail" type="email" placeholder="Email" required>
+        <input id="regPass" type="password" placeholder="Шинэ нууц үг (6+)" minlength="6" autocomplete="new-password" required>
+        <button id="regBtn" type="submit">Хүсэлт илгээх</button>
+      </form>
+      <p id="regMsg" role="status"></p>
+    </details>
+
     <div class="login-footer">
       <small>Зөвхөн бүртгэлтэй хэрэглэгч нэвтрэх боломжтой.</small>
     </div>
@@ -130,7 +141,7 @@
   <small>Онлайн ирц бүртгэл · Монгол улс</small>
 </footer>
 
-<script type="module" src="script.js?v=11"></script>
+<script type="module" src="script.js?v=12"></script>
 
 </body>
 </html>
