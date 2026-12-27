@@ -510,7 +510,7 @@ window.sendAiMessage = async function() {
     const summary = {
       today: new Date().toLocaleDateString("en-CA"),
       userRole: current.role,
-      classes: classList().map(c => ({ name: c.name, studentCount: studentsOf(c.id).length })),
+      classes: (current.role === "admin" ? classList() : myClasses()).map(c => ({ name: c.name, studentCount: studentsOf(c.id).length })),
       records: allRecords().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 100).map(r => ({
         date: r.date,
         period: r.period,
