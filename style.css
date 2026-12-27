@@ -3,12 +3,12 @@
 :root {
   --primary: #4f7cff;
   --primary-dark: #3a63d8;
-  --background: #0f1420;
-  --white: #1a2130;
-  --field: #121826;
-  --text: #e6e9f0;
-  --muted: #9aa4b8;
-  --border: #2c364a;
+  --background: #000000;
+  --white: #111111;
+  --field: #1c1c1c;
+  --text: #ffffff;
+  --muted: #cccccc;
+  --border: #333333;
   --danger: #e5566a;
   --success: #6ee7a0;
   color-scheme: dark;
@@ -18,7 +18,7 @@ body {
   margin: 0;
   padding: 20px;
   font-family: Arial, sans-serif;
-  background: radial-gradient(circle at top, #243050, #0f1420 60%) fixed var(--background);
+  background: var(--background);
   color: var(--text);
   line-height: 1.5;
 }
@@ -116,9 +116,9 @@ table {
   min-width: 450px;
 }
 
-th { background: #232c40; font-weight: 700; }
+th { background: #262626; font-weight: 700; }
 th, td { padding: 13px; border-bottom: 1px solid var(--border); text-align: left; }
-tr:hover td { background: #202a3d; }
+tr:hover td { background: #222222; }
 
 /* TEXT */
 .muted { color: var(--muted); font-size: 13px; }
