@@ -38,7 +38,7 @@ const ai = getAI(app, { backend: new GoogleAIBackend() });
 const model = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite" });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
-const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {}, aiLogs: {}, loginLogs: {} });
+const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {}, aiLogs: {}, loginLogs: {}, requests: {} });
 
 let db = emptyDb();
 let current = null;
@@ -123,7 +123,7 @@ function stopListening() {
 }
 
 function listenAsAdmin() {
-  ["users", "classes", "students", "attendance", "aiLogs", "loginLogs"].forEach(key =>
+  ["users", "classes", "students", "attendance", "aiLogs", "loginLogs", "requests"].forEach(key =>
     listen(key, v => { db[key] = v || {}; })
   );
 }
@@ -184,6 +184,85 @@ window.login = async function() {
 };
 
 window.logout = () => signOut(auth);
+
+// БҮРТГЭЛ ҮҮСГЭХ ХҮСЭЛТ
+// emailjs.com дээр бүртгүүлж эдгээрийг бөглөвөл хүсэлт бүр Gmail-д мэдэгдэнэ
+const EMAILJS = { service_id: "", template_id: "", user_id: "" };
+let registering = false;
+
+window.register = async function() {
+  const name = $("regName").value.trim();
+  const email = $("regEmail").value.trim();
+  const password = $("regPass").value;
+  const msg = $("regMsg");
+  if (!name || !email || password.length < 6) return (msg.textContent = "Нэр, email, 6-аас дээш тэмдэгттэй нууц үг оруулна уу.");
+  $("regBtn").disabled = true;
+  msg.textContent = "Илгээж байна...";
+  registering = true;
+  try {
+    await setPersistence(auth, inMemoryPersistence);
+    let cred;
+    try {
+      cred = await createUserWithEmailAndPassword(auth, email, password);
+    } catch (e) {
+      if (e.code !== "auth/email-already-in-use") throw e;
+      cred = await signInWithEmailAndPassword(auth, email, password);
+    }
+    await set(ref(rtdb, "school/requests/" + cred.user.uid), { name, email, time: Date.now() });
+    msg.textContent = "Хүсэлт илгээгдлээ. Админ зөвшөөрсний дараа нэвтэрнэ үү.";
+    notifyAdmin(name, email);
+  } catch (e) {
+    console.error(e);
+    msg.textContent = "Хүсэлт илгээж чадсангүй. Мэдээллээ шалгаад дахин оролдоно уу.";
+  } finally {
+    await signOut(auth);
+    registering = false;
+    $("regBtn").disabled = false;
+  }
+};
+
+async function notifyAdmin(name, email) {
+  if (!EMAILJS.service_id) return;
+  try {
+    await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...EMAILJS, template_params: { name, email } })
+    });
+  } catch (e) {
+    console.warn("Email:", e.message);
+  }
+}
+
+function requestsPage() {
+  const rows = list(db.requests).sort((a, b) => b.time - a.time).map(r => `
+    <tr>
+      <td>${esc(r.name)}</td>
+      <td>${esc(r.email)}</td>
+      <td><select multiple id="req_${esc(r.id)}">${options(classList())}</select></td>
+      <td><button class="smallbtn" onclick="approveRequest('${esc(r.id)}')">Зөвшөөрөх</button>
+          <button class="danger smallbtn" onclick="rejectRequest('${esc(r.id)}')">Татгалзах</button></td>
+    </tr>`).join("");
+  return `<div class="panel"><h2>Бүртгэлийн хүсэлт</h2><table>
+    <tr><th>Нэр</th><th>Email</th><th>Анги оноох</th><th>Шийдвэр</th></tr>
+    ${rows || "<tr><td colspan='4'>Хүсэлт алга.</td></tr>"}
+  </table></div>`;
+}
+
+window.approveRequest = function(uid) {
+  const r = db.requests[uid];
+  const classIds = selectedIds($("req_" + uid));
+  if (!r || !Object.keys(classIds).length) return alert("Дор хаяж нэг анги сонгоно уу.");
+  run(() => update(ref(rtdb, "school"), {
+    [`users/${uid}`]: { name: r.name, email: r.email, classIds },
+    [`requests/${uid}`]: null
+  }), "Багш зөвшөөрөгдлөө.");
+};
+
+window.rejectRequest = function(uid) {
+  if (!confirm("Хүсэлтээс татгалзах уу?")) return;
+  run(() => remove(ref(rtdb, "school/requests/" + uid)), "Татгалзлаа.");
+};
 
 // БАЙРШИЛ БА ТӨХӨӨРӨМЖ
 // Эхлээд сүлжээгээр түргэн, болохгүй бол GPS-ээр удаан хүлээнэ
@@ -294,6 +373,7 @@ async function startTracking(user, firstPosition) {
 }
 
 onAuthStateChanged(auth, user => {
+  if (registering) return;
   stopListening();
   db = emptyDb();
   current = null;
@@ -333,7 +413,7 @@ onAuthStateChanged(auth, user => {
 
 // ЦЭС
 const TABS = {
-  admin: [["dashboard", "Хянах самбар"], ["classes", "Анги"], ["students", "Сурагч"], ["teachers", "Багш"], ["records", "Ирцийн тайлан"], ["logins", "Нэвтрэлт"], ["ailogs", "AI лог"]],
+  admin: [["dashboard", "Хянах самбар"], ["classes", "Анги"], ["students", "Сурагч"], ["teachers", "Багш"], ["records", "Ирцийн тайлан"], ["logins", "Нэвтрэлт"], ["requests", "Хүсэлт"], ["ailogs", "AI лог"]],
   teacher: [["attendance", "Ирц бүртгэх"], ["myrecords", "Миний ангиудын ирц"]]
 };
 
@@ -355,7 +435,7 @@ function render() {
   const pages = {
     dashboard, classes: classesPage, students: studentsPage, teachers: teachersPage,
     records: recordsPage, myrecords: recordsPage, attendance: attendancePage,
-    ailogs: aiLogsPage, logins: loginsPage
+    ailogs: aiLogsPage, logins: loginsPage, requests: requestsPage
   };
   const banner = statusMsg ? `<div id="flashBox" class="toast">✅ ${esc(statusMsg)}</div>` : "";
   $("content").innerHTML = banner + pages[activeTab]();
