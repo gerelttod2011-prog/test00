@@ -902,3 +902,47 @@ status нь зөвхөн Ирсэн, Чөлөөтэй, Тасалсан, Өвч�
     chatBox.scrollTop = chatBox.scrollHeight;
   }
 };
+
+
+// ДУУГААР БИЧИХ: яриаг текст болгоно, хэрэглэгч шалгаад "Илгээх" дарна
+(function setupVoice() {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return; // хөтөч дэмжихгүй бол товч гаргахгүй
+  const input = $("aiInput");
+  const send = $("aiSendBtn");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "secondary";
+  btn.style.margin = "0";
+  const idle = "🎤 Дуугаар хэлэх";
+  btn.textContent = idle;
+  send.before(btn);
+
+  let rec = null;
+  btn.onclick = () => {
+    if (rec) return rec.stop();
+    if (input.disabled) return;
+    rec = new Speech();
+    rec.lang = "mn-MN";
+    rec.interimResults = true;
+    const before = input.value ? input.value + " " : "";
+    rec.onresult = e => {
+      input.value = before + [...e.results].map(r => r[0].transcript).join(" ");
+    };
+    rec.onerror = e => {
+      const messages = {
+        "not-allowed": "Микрофоны зөвшөөрөл өгнө үү.",
+        "language-not-supported": "Энэ төхөөрөмж монгол яриа танихгүй байна.",
+        "no-speech": "Яриа сонсогдсонгүй. Дахин оролдоно уу.",
+        network: "Интернэт холболтоо шалгана уу."
+      };
+      if (messages[e.error]) alert(messages[e.error]);
+    };
+    rec.onend = () => { rec = null; btn.textContent = idle; };
+    btn.textContent = "⏹ Сонсож байна... (дарж зогсооно)";
+    rec.start();
+  };
+  // Илгээх эсвэл гарах үед бичлэгийг зогсооно
+  send.addEventListener("click", () => rec?.abort());
+  onAuthStateChanged(auth, user => { if (!user) rec?.abort(); });
+})();
