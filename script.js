@@ -5,7 +5,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js";
 
 // FIREBASE ТОХИРГОО
 const firebaseConfig = {
@@ -24,10 +24,14 @@ const ADMIN_UID = "AZIkwRvCX5gPjftq4teI6mvHIsV2";
 
 const app = initializeApp(firebaseConfig);
 if (RECAPTCHA_SITE_KEY) {
-  initializeAppCheck(app, {
+  const appCheck = initializeAppCheck(app, {
     provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
     isTokenAutoRefreshEnabled: true
   });
+  // ТҮР ТЕСТ: шалгаж дуусаад энэ 3 мөрийг устгана
+  getToken(appCheck)
+    .then(() => alert("App Check OK"))
+    .catch(e => alert(e.message));
 }
 const auth = getAuth(app);
 const rtdb = getDatabase(app);
