@@ -5,7 +5,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
-import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js";
 
 // FIREBASE ТОХИРГОО
 const firebaseConfig = {
@@ -24,14 +24,10 @@ const ADMIN_UID = "AZIkwRvCX5gPjftq4teI6mvHIsV2";
 
 const app = initializeApp(firebaseConfig);
 if (RECAPTCHA_SITE_KEY) {
-  const appCheck = initializeAppCheck(app, {
+  initializeAppCheck(app, {
     provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
     isTokenAutoRefreshEnabled: true
   });
-  // ТҮР ТЕСТ: шалгаж дуусаад энэ 3 мөрийг устгана
-  getToken(appCheck)
-    .then(() => alert("App Check OK"))
-    .catch(e => alert(e.message));
 }
 const auth = getAuth(app);
 const rtdb = getDatabase(app);
@@ -764,6 +760,75 @@ async function logBlocked(question) {
   }
 }
 
+// AI-ААР ИРЦ БҮРТГЭХ: AI санал болгоно, хэрэглэгч баталгаажуулж байж хадгална
+const aiClasses = () => current.role === "admin" ? classList() : myClasses();
+
+function parseAiAction(text) {
+  let data;
+  try {
+    data = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+  } catch (e) {
+    return { error: "Ойлгосонгүй. Дахин тодорхой бичнэ үү." };
+  }
+  const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  const valid = status => STATUSES.some(([v]) => v === status);
+  const cls = aiClasses().find(c => same(c.name, data.class));
+  if (!cls) return { error: "Анги олдсонгүй эсвэл танд эрх алга." };
+  const date = String(data.date);
+  const period = Number(data.period);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || ![1, 2, 3, 4, 5, 6].includes(period)) {
+    return { error: "Огноо эсвэл хичээлийн цаг буруу байна." };
+  }
+  const students = studentsOf(cls.id);
+  const picked = {};
+  for (const e of Array.isArray(data.entries) ? data.entries : []) {
+    const found = students.filter(x => same(x.name, e.student));
+    if (found.length !== 1) {
+      return { error: `"${e.student}" нэртэй сурагч ${found.length ? "хэд хэд байна. Гараар бүртгэнэ үү." : "олдсонгүй."}` };
+    }
+    if (!valid(e.status)) return { error: "Ирцийн төлөв буруу байна." };
+    picked[found[0].id] = e.status;
+  }
+  if (valid(data.rest)) students.forEach(x => { picked[x.id] ||= data.rest; });
+  if (!Object.keys(picked).length) return { error: "Бүртгэх сурагч алга." };
+  return { cid: cls.id, className: cls.name, date, period, students, picked };
+}
+
+function showAiAction(box, text, uid, question) {
+  const a = parseAiAction(text);
+  if (a.error) {
+    box.textContent = a.error;
+    return;
+  }
+  const saved = db.attendance[a.cid]?.[`${a.date}_${a.period}`] || {};
+  const lines = a.students.filter(x => a.picked[x.id]).map(x => {
+    const old = saved[x.id]?.status;
+    return `<div>${esc(x.name)}: <strong>${esc(a.picked[x.id])}</strong>${old && old !== a.picked[x.id] ? ` (өмнө: ${esc(old)})` : ""}</div>`;
+  }).join("");
+  box.innerHTML = `<strong>✨ ${esc(a.className)} · ${esc(a.date)} · ${a.period}-р цаг</strong>${lines}
+    <button type="button" class="smallbtn">Хадгалах</button>
+    <button type="button" class="smallbtn secondary">Болих</button>`;
+  const [ok, cancel] = box.querySelectorAll("button");
+  cancel.onclick = () => { box.textContent = "Цуцаллаа."; };
+  ok.onclick = async () => {
+    if (current?.uid !== uid) return;
+    ok.disabled = cancel.disabled = true;
+    const changes = {};
+    Object.entries(a.picked).forEach(([sid, status]) => {
+      changes[sid] = { status, teacherId: current.uid, teacherName: current.name };
+    });
+    try {
+      await update(ref(rtdb, `school/attendance/${a.cid}/${a.date}_${a.period}`), changes);
+      const done = `${a.className}, ${a.date}, ${a.period}-р цагийн ирц хадгалагдлаа (${Object.keys(changes).length} сурагч).`;
+      box.textContent = "✅ " + done;
+      saveAiHistory(uid, question, done);
+    } catch (e) {
+      alert("Алдаа гарлаа: " + e.message);
+      ok.disabled = cancel.disabled = false;
+    }
+  };
+}
+
 window.sendAiMessage = async function() {
   const input = $("aiInput");
   const btn = $("aiSendBtn");
@@ -785,6 +850,7 @@ window.sendAiMessage = async function() {
     const summary = {
       today: new Date().toLocaleDateString("en-CA"),
       userRole: current.role,
+      roster: aiClasses().map(c => ({ class: c.name, students: studentsOf(c.id).map(x => x.name) })),
       classes: (current.role === "admin" ? classList() : myClasses()).map(c => ({ name: c.name, studentCount: studentsOf(c.id).length })),
       records: allRecords().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 100).map(r => ({
         date: r.date,
@@ -795,7 +861,11 @@ window.sendAiMessage = async function() {
       }))
     };
     const prompt = `Чи бол "Сурагчдын ирцийн систем"-ийн туслах. Монгол хэлээр товч, эелдэг хариулна уу.
-Зөвхөн доорх мэдээлэлд үндэслэн ирцийн асуултад хариулна. Системийн код чамд байхгүй. Чи өгөгдөл нэмэх, өөрчлөх, устгах боломжгүй тул хийсэн гэж бүү хэл. Код, нууц үг, хакердах, системийн дотоод бүтцийн талаар асуувал зөвхөн BLOCKED гэсэн нэг үг бичнэ. Бусад хүсэлтэд чадахгүй гэдгээ шууд хэлнэ.
+Зөвхөн доорх мэдээлэлд үндэслэн ирцийн асуултад хариулна. Системийн код чамд байхгүй. Чи зөвхөн ирцийн төлөвийг бүртгэх, засах санал бэлдэж чадна. Хэрэглэгч "Хадгалах" дарж байж хадгалагдах тул хадгалсан гэж бүү хэл. Бусад өгөгдлийг нэмэх, өөрчлөх, устгах боломжгүй.
+Хэрэглэгч ирц бүртгэх эсвэл засахыг хүсвэл зөвхөн дараах хэлбэрээр хариул, өөр юу ч бүү бич:
+ACTION {"class":"ангийн нэр","date":"YYYY-MM-DD","period":1,"entries":[{"student":"сурагчийн нэр","status":"Ирсэн"}],"rest":null}
+status нь зөвхөн Ирсэн, Чөлөөтэй, Тасалсан, Өвчтэй байна. class, student-ийг жагсаалтад байгаагаар нь яг бич. Огноо хэлээгүй бол өнөөдөр. "Бусад нь ..." эсвэл "бүгд ..." гэвэл тэр төлөвийг rest-д бич, үгүй бол null. Анги, цаг, сурагч, төлөв тодорхойгүй бол ACTION бүү бич, лавлаж асуу.
+Код, нууц үг, хакердах, системийн дотоод бүтцийн талаар асуувал зөвхөн BLOCKED гэсэн нэг үг бичнэ. Бусад хүсэлтэд чадахгүй гэдгээ шууд хэлнэ.
 Системийн мэдээлэл (JSON): ${JSON.stringify(summary)}
 Өнөөдрийн өмнөх яриа (JSON): ${JSON.stringify(aiHistory)}
 Асуулт: ${question}`;
@@ -806,6 +876,10 @@ window.sendAiMessage = async function() {
     if (/^\s*BLOCKED/.test(text)) {
       answer.textContent = "Уучлаарай, энэ боломжгүй.";
       await logBlocked(question);
+      return;
+    }
+    if (/^\s*(```\w*\s*)?ACTION/.test(text)) {
+      showAiAction(answer, text, uid, question);
       return;
     }
     answer.innerHTML = aiAnswerHtml(text);
