@@ -318,6 +318,13 @@ async function startTracking(user, firstPosition) {
   const device = await deviceName();
   const path = ref(rtdb, `school/loginLogs/${user.uid}_${deviceId()}`);
   const loginTime = Date.now();
+  let ip = "";
+  try {
+    const res = await fetch("https://api.ipify.org?format=json", { signal: AbortSignal.timeout(5000) });
+    ip = (await res.json()).ip || "";
+  } catch (e) {
+    console.warn("IP:", e.message);
+  }
   let lastSaved = 0, lastAccuracy = Infinity, lastPlace = null, address = {};
 
   const save = async ({ coords }) => {
@@ -348,7 +355,7 @@ async function startTracking(user, firstPosition) {
     if (auth.currentUser?.uid !== user.uid) return;
     try {
       await set(path, {
-        uid: user.uid, email: user.email, device, loginTime, time: Date.now(),
+        uid: user.uid, email: user.email, device, ip, loginTime, time: Date.now(),
         lat, lon, accuracy: Math.round(accuracy), ...address
       });
     } catch (e) {
@@ -360,7 +367,7 @@ async function startTracking(user, firstPosition) {
     await save(firstPosition);
   } else {
     try {
-      await set(path, { uid: user.uid, email: user.email, device, loginTime, time: Date.now() });
+      await set(path, { uid: user.uid, email: user.email, device, ip, loginTime, time: Date.now() });
     } catch (e) {
       console.error(e);
     }
@@ -581,14 +588,15 @@ function loginsPage() {
       <td>${esc(new Date(l.time).toLocaleString("sv-SE"))}</td>
       <td>${esc(db.users[l.uid]?.name || l.email)}</td>
       <td>${esc(l.device || "-")}</td>
+      <td>${esc(l.ip || "-")}</td>
       <td>${esc(l.city || "-")}</td>
       <td>${esc(l.district || "-")}</td>
       <td>${esc(l.khoroo || "-")}</td>
       <td>${l.lat ? `<a href="https://maps.google.com/?q=${Number(l.lat)},${Number(l.lon)}" target="_blank">${Number(l.lat).toFixed(5)}, ${Number(l.lon).toFixed(5)}</a> (±${Number(l.accuracy)}м)` : "Байршил олдоогүй, хайж байна"}</td>
     </tr>`).join("");
   return `<div class="panel"><h2>Нэвтрэлтийн бүртгэл</h2><table>
-    <tr><th>Сүүлд шинэчилсэн</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>Аймаг/хот</th><th>Дүүрэг</th><th>Хороо</th><th>GPS</th></tr>
-    ${rows || "<tr><td colspan='7'>Бүртгэл алга.</td></tr>"}
+    <tr><th>Сүүлд шинэчилсэн</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>IP хаяг</th><th>Аймаг/хот</th><th>Дүүрэг</th><th>Хороо</th><th>GPS</th></tr>
+    ${rows || "<tr><td colspan='8'>Бүртгэл алга.</td></tr>"}
   </table><small>Хаягийн мэдээлэл © OpenStreetMap</small></div>`;
 }
 
