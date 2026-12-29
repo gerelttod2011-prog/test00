@@ -1002,6 +1002,37 @@ function showAiAction(box, data, uid, question) {
   };
 }
 
+// ---------- AI-гүйгээр шууд хариулах: "<анги> бүх өдрийн ирц" төрлийн асуулт ----------
+// Ангийн нэр байгаа, ирц бүртгэх үг (тасалсан, ирсэн...) байхгүй бол өгөгдлөөс шууд харуулна.
+const AI_RECORD_WORDS = /tasals|irsen|chulut|uvcht|burtg|bulg|tavi|zas|hadgal/;
+
+function localReport(question) {
+  const q = skeleton(question);
+  if (AI_RECORD_WORDS.test(q)) return null;
+  if (!/irts|ирц/.test(question.toLowerCase()) && !/irts/.test(q)) return null;
+  const classes = aiClasses().filter(c => skeleton(c.name) && q.includes(skeleton(c.name)));
+  if (!classes.length) return null;
+
+  const daily = buildDaily();
+  return classes.map(c => {
+    const slots = daily.filter(d => d.class === c.name);
+    if (!slots.length) return `<strong>${esc(c.name)}</strong>: ирцийн бүртгэл олдсонгүй.`;
+    let present = 0, total = 0;
+    const lines = slots.map(d => {
+      const n = d["Ирсэн"] + d["Чөлөөтэй"] + d["Тасалсан"] + d["Өвчтэй"];
+      present += d["Ирсэн"];
+      total += n;
+      const who = [
+        d.absent.length ? `Тасалсан: ${d.absent.join(", ")}` : "",
+        d.sick.length ? `Өвчтэй: ${d.sick.join(", ")}` : ""
+      ].filter(Boolean).join(" · ");
+      return `<div style="margin-top:6px">${esc(d.date)} · ${d.period}-р цаг: 🟢 ${d["Ирсэн"]} 🔵 ${d["Чөлөөтэй"]} 🔴 ${d["Тасалсан"]} 🟡 ${d["Өвчтэй"]}${who ? `<br><small>${esc(who)}</small>` : ""}</div>`;
+    }).join("");
+    const pct = total ? Math.round(present / total * 100) : 0;
+    return `<strong>✨ ${esc(c.name)} · сүүлийн 30 өдрийн ирц</strong>${lines}<div style="margin-top:8px"><strong>Нийт ирцийн хувь: ${pct}%</strong></div>`;
+  }).join("<hr>");
+}
+
 // ---------- Мессеж илгээх ----------
 window.sendAiMessage = async function() {
   const input = $("aiInput");
@@ -1029,6 +1060,12 @@ window.sendAiMessage = async function() {
   try {
     if (!isAdmin && AI_BLOCKED_WORDS.test(question)) {
       await blocked();
+      return;
+    }
+
+    const local = localReport(question);
+    if (local) {
+      answer.innerHTML = local;
       return;
     }
 
