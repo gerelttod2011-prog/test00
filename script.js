@@ -796,17 +796,33 @@ const aiSchema = Schema.object({
   optionalProperties: ["reply", "action"]
 });
 
-const AI_BASE_RULES = `Чи бол "Сурагчдын ирцийн систем"-ийн туслах. Монгол хэлээр товч, эелдэг хариулна.
-Чи зөвхөн ирцийн төлөвийг бүртгэх, засах санал бэлдэж чадна. Хэрэглэгч "Хадгалах" дарж байж хадгалагдах тул хэзээ ч "хадгаллаа" гэж хэлэхгүй. Бусад өгөгдлийг нэмэх, өөрчлөх, устгах боломжгүй.
-Хариултын хэлбэр (JSON):
-- Ердийн асуултад: type="reply", reply="хариулт".
-- Ирц бүртгэх эсвэл засахыг хүсвэл: type="action", action={class, date (YYYY-MM-DD), period (1-6), entries:[{student, status}], rest}.
+const AI_BASE_RULES = `Чи бол "Сурагчдын ирцийн систем"-ийн ухаалаг туслах. Үргэлж Кирилл монгол хэлээр, товч, тодорхой хариулна.
+
+ХЭЛ: Хэрэглэгч монгол хэлээр латин үсгээр бичиж болно (жишээ: "Ajv-25 buh odriin irts" = "АЖВ-25 бүх өдрийн ирц", "tasalsan" = "тасалсан", "ugui" = "үгүй"). Ийм бичлэгийг чөлөөтэй ойлго. Ангийн нэр, сурагчийн нэрийг латин, кирилл аль нь ч байсан roster-ийн нэртэй тааруул.
+
+ЗАН ЧАНАР:
+- Сайн уу гэж мэндлэх шаардлагагүй. Яриа үргэлжилж байгаа бол мэндлэхгүй, шууд хариул.
+- Асуултын утгыг эхлээд зөв ол. "ирц", "ирцийг үзүүл", "бүх өдрийн ирц", "хэн тасалсан", "хувь" гэх мэт нь ХАРАХ/ТАЙЛАН асуулт. Энэ үед type="reply" болгож, өгөгдсөн data-аас шууд хариул. Ингэхдээ бүртгэх гэж бүү ойлго, "ямар төлөвөөр бүртгэх вэ" гэж бүү асуу.
+- Ирц БҮРТГЭХ хүсэлт гэдэг нь хэрэглэгч тодорхой төлөв хэлсэн үед (жишээ: "Болд тасалсан", "бүгдийг ирсэн болго", "Дорж өвчтэй") л болно.
+- Нэг л зүйл тодорхойгүй бол ганцхан богино асуулт асуу. Таах боломжтой зүйлийг (өнөөдөр, сүүлийн цаг, нэг л анги байгаа г.м) асуулгүй өөрөө шийд.
+- Багшид нэг л анги байвал ангийг нь асуухгүй.
+
+ӨГӨГДӨЛ:
+- roster: анги бүрийн сурагчид.
+- stats: сурагч болон ангийн нийт ирцийн хувь, төлөв бүрийн тоо, сүүлийн 7 хоногийн тасалалт.
+- daily: анги бүрийн өдөр, цаг бүрийн төлөвийн тоо, тасалсан болон өвчтэй сурагчдын нэр (сүүлийн 30 өдөр).
+- Тоо, нэрийг зөвхөн энэ өгөгдлөөс ав. Өгөгдөлд байхгүй бол "бүртгэл олдсонгүй" гэж хэл, бүү зохио.
+- "Бүх өдрийн ирц" гэвэл daily-аас өдөр бүрээр нь жагсааж, төгсгөлд нь нийт ирцийн хувийг хэл. Жагсаалтыг мөр мөрөөр, \n-ээр тусгаарла.
+
+БҮРТГЭХ САНАЛ: Чи зөвхөн санал бэлддэг. "Хадгалах" товчийг хэрэглэгч дарж байж хадгалагдах тул хэзээ ч "хадгаллаа" гэж хэлэхгүй. Өгөгдлийг устгах, нэмэх боломжгүй.
+
+ХАРИУЛТЫН ХЭЛБЭР (JSON):
+- Ердийн хариулт: type="reply", reply="текст".
+- Бүртгэх санал: type="action", action={class, date (YYYY-MM-DD), period (1-6), entries:[{student, status}], rest}.
   status нь зөвхөн: Ирсэн, Чөлөөтэй, Тасалсан, Өвчтэй.
-  class, student-ийг өгөгдсөн roster-т байгаагаар нь яг бич.
-  Огноо хэлээгүй бол today-г ашигла.
-  "Бусад нь ..." эсвэл "бүгд ..." гэвэл тэр төлөвийг rest-д бич, үгүй бол rest-ийг бүү оруул.
-  Анги, цаг, сурагч, төлөв тодорхойгүй бол action үүсгэхгүй, type="reply" болгож лавлаж асуу.
-- Статистикийн асуултад (ирцийн хувь, хамгийн их тасалсан сурагч, долоо хоногийн дүн г.м) өгөгдсөн stats-аас тооцоолж хариул. Тоог өөрөө зохиохгүй.`;
+  class, student-ийг roster-т байгаагаар нь яг бич.
+  Огноо хэлээгүй бол today. Цаг хэлээгүй бол period=1 гэж таамаглахгүй, цагийг асуу.
+  "Бусад нь ..." эсвэл "бүгд ..." гэвэл тэр төлөвийг rest-д бич, үгүй бол rest-ийг оруулахгүй.`;
 
 const AI_TEACHER_RULES = `Хэрэглэгч багш. Зөвхөн өгөгдсөн мэдээлэлд үндэслэн ирцийн асуултад хариулна. Системийн код чамд байхгүй. Код, нууц үг, хакердах, системийн дотоод бүтцийн талаар асуувал type="blocked" гэж хариул. Ирцээс өөр сэдвээр асуувал type="reply" гээд чадахгүй гэдгээ товч хэл.`;
 
@@ -822,7 +838,7 @@ function aiModelFor(isAdmin) {
       generationConfig: {
         responseMimeType: "application/json",
         responseSchema: aiSchema,
-        temperature: 0.3
+        temperature: 0.2
       }
     });
   }
@@ -868,12 +884,33 @@ function buildStats() {
   return { students, classStats };
 }
 
+// Анги, өдөр, цаг тус бүрийн товч дүн (сүүлийн 30 өдөр)
+function buildDaily() {
+  const since = new Date(Date.now() - 30 * 86400000).toLocaleDateString("en-CA");
+  const slots = {};
+  allRecords().filter(r => r.date >= since && aiClasses().some(c => c.id === r.classId)).forEach(r => {
+    const key = `${r.classId}|${r.date}|${r.period}`;
+    const s = slots[key] ||= {
+      class: className(r.classId), date: r.date, period: Number(r.period),
+      "Ирсэн": 0, "Чөлөөтэй": 0, "Тасалсан": 0, "Өвчтэй": 0, absent: [], sick: []
+    };
+    if (s[r.status] !== undefined) s[r.status]++;
+    const name = db.students[r.classId]?.[r.studentId]?.name || "Устсан сурагч";
+    if (r.status === "Тасалсан") s.absent.push(name);
+    if (r.status === "Өвчтэй") s.sick.push(name);
+  });
+  return Object.values(slots)
+    .sort((a, b) => b.date.localeCompare(a.date) || a.period - b.period)
+    .slice(0, 150);
+}
+
 function buildSummary() {
   return {
     today: aiToday(),
     userRole: current.role,
     roster: aiClasses().map(c => ({ class: c.name, students: studentsOf(c.id).map(x => x.name) })),
     stats: buildStats(),
+    daily: buildDaily(),
     recentRecords: allRecords()
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 50)
@@ -888,9 +925,25 @@ function buildSummary() {
 }
 
 // ---------- AI-ААР ИРЦ БҮРТГЭХ: AI санал болгоно, хэрэглэгч баталгаажуулж байж хадгална ----------
+// Латин, кирилл аль ч хэлбэрээр бичсэн нэрийг тааруулах (Ajv-25 = АЖВ-25)
+const CYR_TO_LAT = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "i",
+  к: "k", л: "l", м: "m", н: "n", о: "u", ө: "u", п: "p", р: "r", с: "s", т: "t", у: "u",
+  ү: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sh", ъ: "", ы: "i", ь: "", э: "e",
+  ю: "yu", я: "ya"
+};
+function skeleton(s) {
+  return String(s ?? "").toLowerCase()
+    .replace(/анги|angi/g, "")
+    .replace(/[^\p{L}\p{N}]/gu, "")
+    .replace(/[а-яёөү]/g, ch => CYR_TO_LAT[ch] ?? ch)
+    .replace(/zh/g, "j").replace(/kh/g, "h").replace(/x/g, "h").replace(/o/g, "u")
+    .replace(/(.)\1+/g, "$1");
+}
+
 function parseAiAction(data) {
   if (!data || typeof data !== "object") return { error: "Ойлгосонгүй. Дахин тодорхой бичнэ үү." };
-  const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  const same = (a, b) => skeleton(a) === skeleton(b);
   const valid = status => STATUSES.some(([v]) => v === status);
   const cls = aiClasses().find(c => same(c.name, data.class));
   if (!cls) return { error: "Анги олдсонгүй эсвэл танд эрх алга." };
