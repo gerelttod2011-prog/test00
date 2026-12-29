@@ -408,7 +408,7 @@ onAuthStateChanged(auth, user => {
 
   $("userInfo").innerHTML =
     `<span>${isAdmin ? "Администратор · Админ" : "Багш"}</span>
-     <small class="muted">📍 Байршил шинэчлэгдэж байна</small>
+     <small class="muted">📍 Байршил шинэчлэгдэж байна · v3</small>
      <button class="smallbtn secondary" onclick="logout()">Гарах</button>`;
 
   loadAiHistory(user.uid);
