@@ -4,7 +4,7 @@ import {
   getAuth, initializeAuth, inMemoryPersistence, setPersistence,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
+import { getAI, getGenerativeModel, GoogleAIBackend, Schema } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js";
 
 // FIREBASE ТОХИРГОО
@@ -35,7 +35,6 @@ const helperAuth = initializeAuth(initializeApp(firebaseConfig, "helper"), { per
 
 // GEMINI AI
 const ai = getAI(app, { backend: new GoogleAIBackend() });
-const model = getGenerativeModel(ai, { model: "gemini-3.5-flash-lite" });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
 const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {}, aiLogs: {}, loginLogs: {}, requests: {} });
@@ -708,8 +707,8 @@ window.filterRecords = function() {
   ));
 };
 
-// AI ТУСЛАХ
-// Санах ой: тухайн өдрийн сүүлийн 10 асуулт, хариултыг энэ төхөөрөмжид хадгална
+// AI ТУСЛАХ (ШИНЭЧИЛСЭН)
+// ---------- Санах ой: тухайн өдрийн сүүлийн 10 асуулт, хариулт ----------
 let aiHistory = [];
 const aiGreeting = $("aiChatBox").innerHTML;
 const aiKey = uid => "aiHistory_" + uid;
@@ -752,6 +751,7 @@ window.clearAiHistory = function() {
   $("aiChatBox").innerHTML = aiGreeting;
 };
 
+// ---------- Хориотой асуултын лог ----------
 const AI_BLOCKED_WORDS = /\b(code|script|javascript|html|css|hack|password)\b|эх код|код өг|кодыг өг|нууц үг|хакер/i;
 
 async function logBlocked(question) {
@@ -768,16 +768,128 @@ async function logBlocked(question) {
   }
 }
 
-// AI-ААР ИРЦ БҮРТГЭХ: AI санал болгоно, хэрэглэгч баталгаажуулж байж хадгална
+// ---------- Gemini: заавал JSON хэлбэрээр хариулуулах (structured output) ----------
+const AI_STATUS_LIST = STATUSES.map(([v]) => v);
+
+const aiSchema = Schema.object({
+  properties: {
+    type: Schema.enumString({ enum: ["reply", "action", "blocked"] }),
+    reply: Schema.string(),
+    action: Schema.object({
+      properties: {
+        class: Schema.string(),
+        date: Schema.string(),
+        period: Schema.integer(),
+        entries: Schema.array({
+          items: Schema.object({
+            properties: {
+              student: Schema.string(),
+              status: Schema.enumString({ enum: AI_STATUS_LIST })
+            }
+          })
+        }),
+        rest: Schema.enumString({ enum: AI_STATUS_LIST })
+      },
+      optionalProperties: ["rest"]
+    })
+  },
+  optionalProperties: ["reply", "action"]
+});
+
+const AI_BASE_RULES = `Чи бол "Сурагчдын ирцийн систем"-ийн туслах. Монгол хэлээр товч, эелдэг хариулна.
+Чи зөвхөн ирцийн төлөвийг бүртгэх, засах санал бэлдэж чадна. Хэрэглэгч "Хадгалах" дарж байж хадгалагдах тул хэзээ ч "хадгаллаа" гэж хэлэхгүй. Бусад өгөгдлийг нэмэх, өөрчлөх, устгах боломжгүй.
+Хариултын хэлбэр (JSON):
+- Ердийн асуултад: type="reply", reply="хариулт".
+- Ирц бүртгэх эсвэл засахыг хүсвэл: type="action", action={class, date (YYYY-MM-DD), period (1-6), entries:[{student, status}], rest}.
+  status нь зөвхөн: Ирсэн, Чөлөөтэй, Тасалсан, Өвчтэй.
+  class, student-ийг өгөгдсөн roster-т байгаагаар нь яг бич.
+  Огноо хэлээгүй бол today-г ашигла.
+  "Бусад нь ..." эсвэл "бүгд ..." гэвэл тэр төлөвийг rest-д бич, үгүй бол rest-ийг бүү оруул.
+  Анги, цаг, сурагч, төлөв тодорхойгүй бол action үүсгэхгүй, type="reply" болгож лавлаж асуу.
+- Статистикийн асуултад (ирцийн хувь, хамгийн их тасалсан сурагч, долоо хоногийн дүн г.м) өгөгдсөн stats-аас тооцоолж хариул. Тоог өөрөө зохиохгүй.`;
+
+const AI_TEACHER_RULES = `Хэрэглэгч багш. Зөвхөн өгөгдсөн мэдээлэлд үндэслэн ирцийн асуултад хариулна. Системийн код чамд байхгүй. Код, нууц үг, хакердах, системийн дотоод бүтцийн талаар асуувал type="blocked" гэж хариул. Ирцээс өөр сэдвээр асуувал type="reply" гээд чадахгүй гэдгээ товч хэл.`;
+
+const AI_ADMIN_RULES = `Хэрэглэгч админ. Ямар ч сэдвээр асууж болно: ерөнхий мэдлэг, зөвлөгөө, текст бичих, код гэх мэт. Ирцийн асуултад өгөгдсөн мэдээлэлд үндэслэн хариул. Эцэг эхэд илгээх мэдэгдлийн ноорог гуйвал эелдэг, товч бичиж өг.`;
+
+const aiModels = {};
+function aiModelFor(isAdmin) {
+  const key = isAdmin ? "admin" : "teacher";
+  if (!aiModels[key]) {
+    aiModels[key] = getGenerativeModel(ai, {
+      model: "gemini-3.5-flash-lite",
+      systemInstruction: AI_BASE_RULES + "\n" + (isAdmin ? AI_ADMIN_RULES : AI_TEACHER_RULES),
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: aiSchema,
+        temperature: 0.3
+      }
+    });
+  }
+  return aiModels[key];
+}
+
+// ---------- Урьдчилан тооцсон статистик ----------
 const aiClasses = () => current.role === "admin" ? classList() : myClasses();
 
-function parseAiAction(text) {
-  let data;
-  try {
-    data = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-  } catch (e) {
-    return { error: "Ойлгосонгүй. Дахин тодорхой бичнэ үү." };
-  }
+function buildStats() {
+  const classIds = new Set(aiClasses().map(c => c.id));
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toLocaleDateString("en-CA");
+  const perStudent = {};
+
+  allRecords().filter(r => classIds.has(r.classId)).forEach(r => {
+    const key = r.classId + "|" + r.studentId;
+    const s = perStudent[key] ||= {
+      class: className(r.classId),
+      student: db.students[r.classId]?.[r.studentId]?.name || "Устсан сурагч",
+      total: 0, "Ирсэн": 0, "Чөлөөтэй": 0, "Тасалсан": 0, "Өвчтэй": 0, absentLast7Days: 0
+    };
+    s.total++;
+    if (s[r.status] !== undefined) s[r.status]++;
+    if (r.status === "Тасалсан" && r.date >= weekAgo) s.absentLast7Days++;
+  });
+
+  const students = Object.values(perStudent).map(s => ({
+    ...s,
+    attendancePercent: s.total ? Math.round(s["Ирсэн"] / s.total * 100) : null
+  }));
+
+  const byClass = {};
+  students.forEach(s => {
+    const c = byClass[s.class] ||= { total: 0, present: 0 };
+    c.total += s.total;
+    c.present += s["Ирсэн"];
+  });
+  const classStats = Object.entries(byClass).map(([name, c]) => ({
+    class: name,
+    attendancePercent: c.total ? Math.round(c.present / c.total * 100) : null
+  }));
+
+  return { students, classStats };
+}
+
+function buildSummary() {
+  return {
+    today: aiToday(),
+    userRole: current.role,
+    roster: aiClasses().map(c => ({ class: c.name, students: studentsOf(c.id).map(x => x.name) })),
+    stats: buildStats(),
+    recentRecords: allRecords()
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 50)
+      .map(r => ({
+        date: r.date,
+        period: r.period,
+        class: className(r.classId),
+        student: db.students[r.classId]?.[r.studentId]?.name || "Тодорхойгүй",
+        status: r.status
+      }))
+  };
+}
+
+// ---------- AI-ААР ИРЦ БҮРТГЭХ: AI санал болгоно, хэрэглэгч баталгаажуулж байж хадгална ----------
+function parseAiAction(data) {
+  if (!data || typeof data !== "object") return { error: "Ойлгосонгүй. Дахин тодорхой бичнэ үү." };
   const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const valid = status => STATUSES.some(([v]) => v === status);
   const cls = aiClasses().find(c => same(c.name, data.class));
@@ -802,8 +914,8 @@ function parseAiAction(text) {
   return { cid: cls.id, className: cls.name, date, period, students, picked };
 }
 
-function showAiAction(box, text, uid, question) {
-  const a = parseAiAction(text);
+function showAiAction(box, data, uid, question) {
+  const a = parseAiAction(data);
   if (a.error) {
     box.textContent = a.error;
     return;
@@ -837,6 +949,7 @@ function showAiAction(box, text, uid, question) {
   };
 }
 
+// ---------- Мессеж илгээх ----------
 window.sendAiMessage = async function() {
   const input = $("aiInput");
   const btn = $("aiSendBtn");
@@ -845,6 +958,7 @@ window.sendAiMessage = async function() {
   if (!question || !current) return;
 
   const uid = current.uid;
+  const isAdmin = current.role === "admin";
   chatBox.insertAdjacentHTML("beforeend", aiQuestionHtml(question));
   input.value = "";
   input.disabled = btn.disabled = true;
@@ -854,46 +968,41 @@ window.sendAiMessage = async function() {
   answer.textContent = "AI бодож байна...";
   chatBox.appendChild(answer);
 
+  const blocked = async () => {
+    answer.textContent = "Уучлаарай, энэ боломжгүй.";
+    await logBlocked(question);
+  };
+
   try {
-    const summary = {
-      today: new Date().toLocaleDateString("en-CA"),
-      userRole: current.role,
-      roster: aiClasses().map(c => ({ class: c.name, students: studentsOf(c.id).map(x => x.name) })),
-      classes: (current.role === "admin" ? classList() : myClasses()).map(c => ({ name: c.name, studentCount: studentsOf(c.id).length })),
-      records: allRecords().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 100).map(r => ({
-        date: r.date,
-        period: r.period,
-        class: className(r.classId),
-        student: db.students[r.classId]?.[r.studentId]?.name || "Тодорхойгүй",
-        status: r.status
-      }))
-    };
-    const isAdmin = current.role === "admin";
-    // Админ: сэдвийн хязгааргүй. Багш: зөвхөн ирцийн асуулт.
-    const aiRules = isAdmin
-      ? "Админ ямар ч сэдвээр асууж болно: ерөнхий мэдлэг, зөвлөгөө, код, текст бичих гэх мэт. Ирцийн асуултад доорх мэдээлэлд үндэслэн хариул. "
-      : `Зөвхөн доорх мэдээлэлд үндэслэн ирцийн асуултад хариулна. Системийн код чамд байхгүй. Код, нууц үг, хакердах, системийн дотоод бүтцийн талаар асуувал зөвхөн BLOCKED гэсэн нэг үг бичнэ. Бусад хүсэлтэд чадахгүй гэдгээ шууд хэлнэ. `;
-    const prompt = `Чи бол "Сурагчдын ирцийн систем"-ийн туслах. Монгол хэлээр товч, эелдэг хариулна уу.
-${aiRules}Чи зөвхөн ирцийн төлөвийг бүртгэх, засах санал бэлдэж чадна. Хэрэглэгч "Хадгалах" дарж байж хадгалагдах тул хадгалсан гэж бүү хэл. Бусад өгөгдлийг нэмэх, өөрчлөх, устгах боломжгүй.
-Хэрэглэгч ирц бүртгэх эсвэл засахыг хүсвэл зөвхөн дараах хэлбэрээр хариул, өөр юу ч бүү бич:
-ACTION {"class":"ангийн нэр","date":"YYYY-MM-DD","period":1,"entries":[{"student":"сурагчийн нэр","status":"Ирсэн"}],"rest":null}
-status нь зөвхөн Ирсэн, Чөлөөтэй, Тасалсан, Өвчтэй байна. class, student-ийг жагсаалтад байгаагаар нь яг бич. Огноо хэлээгүй бол өнөөдөр. "Бусад нь ..." эсвэл "бүгд ..." гэвэл тэр төлөвийг rest-д бич, үгүй бол null. Анги, цаг, сурагч, төлөв тодорхойгүй бол ACTION бүү бич, лавлаж асуу.
-Системийн мэдээлэл (JSON): ${JSON.stringify(summary)}
+    if (!isAdmin && AI_BLOCKED_WORDS.test(question)) {
+      await blocked();
+      return;
+    }
+
+    const prompt = `Системийн мэдээлэл (JSON): ${JSON.stringify(buildSummary())}
 Өнөөдрийн өмнөх яриа (JSON): ${JSON.stringify(aiHistory)}
 Асуулт: ${question}`;
-    const text = !isAdmin && AI_BLOCKED_WORDS.test(question)
-      ? "BLOCKED"
-      : (await model.generateContent(prompt)).response.text();
+
+    const result = await aiModelFor(isAdmin).generateContent(prompt);
     if (current?.uid !== uid) return;
-    if (!isAdmin && /^\s*BLOCKED/.test(text)) {
-      answer.textContent = "Уучлаарай, энэ боломжгүй.";
-      await logBlocked(question);
+
+    let data;
+    try {
+      data = JSON.parse(result.response.text());
+    } catch (e) {
+      answer.textContent = "AI-н хариуг ойлгосонгүй. Дахин оролдоно уу.";
       return;
     }
-    if (/^\s*(```\w*\s*)?ACTION/.test(text)) {
-      showAiAction(answer, text, uid, question);
+
+    if (data.type === "blocked" && !isAdmin) {
+      await blocked();
       return;
     }
+    if (data.type === "action" && data.action) {
+      showAiAction(answer, data.action, uid, question);
+      return;
+    }
+    const text = data.reply || "Хариулт олдсонгүй.";
     answer.innerHTML = aiAnswerHtml(text);
     saveAiHistory(uid, question, text);
   } catch (err) {
