@@ -67,3 +67,9 @@ RLS policy cleanup migration нь админы `ALL` policy-оос үүссэн 
 - Frontend өөрчлөлт `main` руу нэгтгэгдсэний дараа GitHub Pages шинэчлэгдэнэ.
 - Edge Function-ийг `attendance-ai` нэрээр deploy хийнэ; JWT хамгаалалтыг асаалттай үлдээнэ.
 - Өөрчлөлтийн дараа Database Advisors, Auth, админ/багшийн эрх, 1000-аас олон тест мөртэй pagination-ийг шалгана.
+
+
+### Багшийн бүртгэл устгах
+- Админ `delete-teacher` Edge Function ашиглан багшийн бүртгэлийг бүр мөсөн устгана. Сервер талд идэвхтэй admin эрхийг шалгана.
+- Auth бүртгэл, профайл, ангийн оноолт болон хэрэглэгчийн лог устна. Өмнөх ирцийн мөрүүд, `teacher_name` хадгалагдаж, `teacher_id` NULL болно.
+- Migration: `20270101040000_preserve_attendance_when_teacher_deleted.sql`.
