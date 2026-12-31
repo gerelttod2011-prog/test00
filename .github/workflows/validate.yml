@@ -20,7 +20,19 @@ jobs:
             echo "Firebase SDK reference found in frontend files"
             exit 1
           fi
+      - name: Ensure server-only credentials are absent from frontend
+        run: |
+          if grep -Eiq 'SUPABASE_SERVICE_ROLE_KEY|service_role|GEMINI_API_KEY' index.html script.js; then
+            echo "Server-only credential reference found in frontend files"
+            exit 1
+          fi
+      - name: Check AI data consent is enforced on client and server
+        run: |
+          grep -q 'id="aiDataConsent"' index.html
+          grep -q 'aiDataConsent.*checked' script.js
+          grep -q 'body?.dataConsent !== true' supabase/functions/attendance-ai/index.ts
       - name: Check security migration is present
         run: |
           test -f supabase/migrations/20270101010000_security_and_attendance_integrity.sql
           grep -q 'attendance_class_student_fkey' supabase/migrations/20270101010000_security_and_attendance_integrity.sql
+          grep -q 'create policy attendance_insert_assigned_or_admin' supabase/migrations/20270101010000_security_and_attendance_integrity.sql
