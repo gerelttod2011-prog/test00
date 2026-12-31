@@ -227,8 +227,9 @@ window.register = async function() {
   const name = $("regName").value.trim();
   const email = $("regEmail").value.trim();
   const password = $("regPass").value;
-  if (!name || !email || password.length < 8) {
-    $("regMsg").textContent = "Нэр, email, 8-аас дээш тэмдэгттэй нууц үг оруулна уу.";
+  const strongPassword = password.length >= 12 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password);
+  if (!name || !email || !strongPassword) {
+    $("regMsg").textContent = "Нэр, email оруулна уу. Нууц үг 12+ тэмдэгт, том/жижиг латин үсэг, тоо, тусгай тэмдэгт агуулсан байх ёстой.";
     return;
   }
   $("regBtn").disabled = true;
