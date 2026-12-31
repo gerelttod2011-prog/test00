@@ -190,6 +190,7 @@ async function loadCurrentUser(session) {
       const saved = JSON.parse(localStorage.getItem("aiHistory_" + current.id) || "null");
       if (saved?.date === dateToday() && Array.isArray(saved.items)) aiHistory = saved.items.slice(-10);
     } catch {}
+    renderAiHistory();
     buildTabs();
     subscribeRealtime();
   } catch (error) {
@@ -316,7 +317,7 @@ window.deleteStudent = (classId,studentId) => {
 function teachersPage() {
   const rows = teachers().map(t => {
     const assigned = db.classTeachers.filter(x => x.teacher_id === t.id).map(x => x.class_id);
-    return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.email) + '</td><td><select multiple onchange="assignTeacher(\'' + t.id + '\',this)">' +
+    return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.email) + '</td><td><select multiple>' +
       classList().map(c => '<option value="' + c.id + '"' + (assigned.includes(c.id) ? " selected" : "") + '>' + esc(c.name) + '</option>').join("") +
       '</select><button class="smallbtn" onclick="assignTeacher(\'' + t.id + '\',this.previousElementSibling)">Хадгалах</button></td><td><button class="danger smallbtn" onclick="deactivateTeacher(\'' + t.id + '\')">Эрх хаах</button></td></tr>';
   }).join("");
