@@ -1,7 +1,7 @@
-name: Validate frontend
+name: Validate frontend and migrations
 on:
   push:
-    branches: ["main", "migration/supabase-cutover"]
+    branches: ["main", "migration/supabase-cutover", "audit/security-hardening-2027-01"]
   pull_request:
     branches: ["main"]
 jobs:
@@ -14,3 +14,41 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --input-type=module --check < script.js
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Function
+        run: deno check supabase/functions/attendance-ai/index.ts
+      - name: Ensure Firebase SDK is absent from frontend
+        run: |
+          if grep -Eiq 'firebase(app|database|auth|initializeApp|io)' index.html script.js; then
+            echo "Firebase SDK reference found in frontend files"
+            exit 1
+          fi
+      - name: Ensure server-only credentials are absent from frontend
+        run: |
+          if grep -Eiq 'SUPABASE_SERVICE_ROLE_KEY|service_role|GEMINI_API_KEY' index.html script.js; then
+            echo "Server-only credential reference found in frontend files"
+            exit 1
+          fi
+      - name: Check AI data consent is enforced on client and server
+        run: |
+          grep -q 'id="aiDataConsent"' index.html
+          grep -q 'aiDataConsent.*checked' script.js
+          grep -q 'password.length >= 12' script.js
+          grep -q 'body?.dataConsent !== true' supabase/functions/attendance-ai/index.ts
+          grep -q 'roster.length < 5' supabase/functions/attendance-ai/index.ts
+          grep -q 'studentCount: roster.length' supabase/functions/attendance-ai/index.ts
+          if grep -Eq 'recentAttendance|RECENT_CHAT|ai_logs.*insert|student: students.find' supabase/functions/attendance-ai/index.ts; then
+            echo "Identifiable attendance context or AI chat logging found"
+            exit 1
+          fi
+          if grep -Eq 'showAiProposal|history:aiHistory' script.js; then
+            echo "Frontend still sends chat history or supports AI attendance proposals"
+            exit 1
+          fi
+      - name: Check security migration is present
+        run: |
+          test -f supabase/migrations/20270101010000_security_and_attendance_integrity.sql
+          grep -q 'attendance_class_student_fkey' supabase/migrations/20270101010000_security_and_attendance_integrity.sql
+          grep -q 'create policy attendance_insert_assigned_or_admin' supabase/migrations/20270101010000_security_and_attendance_integrity.sql

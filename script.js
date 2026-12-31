@@ -227,8 +227,9 @@ window.register = async function() {
   const name = $("regName").value.trim();
   const email = $("regEmail").value.trim();
   const password = $("regPass").value;
-  if (!name || !email || password.length < 8) {
-    $("regMsg").textContent = "Нэр, email, 8-аас дээш тэмдэгттэй нууц үг оруулна уу.";
+  const strongPassword = password.length >= 12 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /[0-9]/.test(password) && /[^A-Za-z0-9]/.test(password);
+  if (!name || !email || !strongPassword) {
+    $("regMsg").textContent = "Нэр, email оруулна уу. Нууц үг 12+ тэмдэгт, том/жижиг латин үсэг, тоо, тусгай тэмдэгт агуулсан байх ёстой.";
     return;
   }
   $("regBtn").disabled = true;
@@ -458,45 +459,10 @@ window.clearAiHistory = () => {
   if (!confirm("AI-тай хийсэн яриаг устгах уу?")) return;
   aiHistory=[]; try { localStorage.removeItem("aiHistory_" + current.id); } catch {} renderAiHistory();
 };
-function showAiProposal(box,proposal,uid,question) {
-  const cls = classList().find(c => c.id === proposal.class_id);
-  if (!cls || !myClasses().some(c => c.id === cls.id)) { box.textContent="Санал болгосон анги таны эрхэд байхгүй."; return; }
-  const students = studentsOf(cls.id);
-  const picked = (proposal.entries || []).filter(x => students.some(s => s.id === x.student_id) &&
-    STATUSES.some(([status]) => status === x.status));
-  if (!picked.length || picked.length !== (proposal.entries || []).length) { box.textContent="AI-ийн саналын сурагч эсвэл төлөв баталгаажаагүй байна."; return; }
-  const lines = picked.map(x => {
-    const s = students.find(y => y.id === x.student_id);
-    return '<div>' + esc(s.name) + ': <strong>' + esc(x.status) + '</strong></div>';
-  }).join("");
-  box.innerHTML = '<strong>✨ ' + esc(cls.name) + ' · ' + esc(proposal.date) + ' · ' + esc(proposal.period) + '-р цаг</strong>' +
-    lines + '<p class="muted">Энэ бол AI-ийн санал. Багш шалгаж байж хадгална.</p>' +
-    '<button type="button" class="smallbtn">Баталгаажуулж хадгалах</button> <button type="button" class="smallbtn secondary">Болих</button>';
-  const [save,cancel] = box.querySelectorAll("button");
-  cancel.onclick = () => { box.textContent="Саналыг цуцаллаа."; };
-  save.onclick = async () => {
-    if (current?.id !== uid) return;
-    save.disabled=cancel.disabled=true;
-    const payload = picked.map(x => ({
-      class_id:cls.id, student_id:x.student_id, attendance_date:proposal.date,
-      period:Number(proposal.period), status:x.status, teacher_id:current.id, teacher_name:current.name || current.email
-    }));
-    try {
-      const {error} = await supabase.from("attendance").upsert(payload,{onConflict:"student_id,attendance_date,period"});
-      if (error) throw error;
-      await loadData();
-      const message = cls.name + " · " + proposal.date + " · " + proposal.period + "-р цагийн " + payload.length + " ирц хадгалагдлаа.";
-      box.textContent = "✅ " + message;
-      saveAiHistory(question,message);
-    } catch(error) {
-      alert("Хадгалж чадсангүй: " + error.message);
-      save.disabled=cancel.disabled=false;
-    }
-  };
-}
 window.sendAiMessage = async () => {
   const input=$("aiInput"), button=$("aiSendBtn"), box=$("aiChatBox"), question=input.value.trim();
   if (!question || !current) return;
+  if (!$("aiDataConsent")?.checked) { alert("AI ашиглахын өмнө өгөгдөл Google Gemini-д боловсруулагдахыг зөвшөөрөх шаардлагатай."); return; }
   const uid=current.id;
   box.insertAdjacentHTML("beforeend",aiQuestionHtml(question));
   input.value=""; input.disabled=button.disabled=true;
@@ -504,16 +470,12 @@ window.sendAiMessage = async () => {
   answer.style.marginTop="8px"; answer.textContent="AI бодож байна...";
   box.appendChild(answer);
   try {
-    const {data,error}=await supabase.functions.invoke("attendance-ai",{body:{question,history:aiHistory}});
+    const {data,error}=await supabase.functions.invoke("attendance-ai",{body:{question,dataConsent:true}});
     if(error) throw error;
     if(current?.id!==uid) return;
-    if(data?.type==="proposal" && data.proposal) {
-      showAiProposal(answer,data.proposal,uid,question);
-    } else {
-      const reply=data?.reply || "Хариулт олдсонгүй.";
-      answer.innerHTML=aiAnswerHtml(reply);
-      saveAiHistory(question,reply);
-    }
+    const reply=data?.reply || "Хариулт олдсонгүй.";
+    answer.innerHTML=aiAnswerHtml(reply);
+    saveAiHistory(question,reply);
   } catch(error) {
     let detail = error?.message || "Тодорхойгүй алдаа";
     try {
