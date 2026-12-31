@@ -18,7 +18,7 @@ GitHub Pages: https://irts01.github.io/test00/
 - Админ анги, сурагч, багш, хүсэлт, ирц болон тайланг удирдана.
 - Багш зөвхөн өөрт оноосон анги, тэдгээрийн сурагч/ирцийн мэдээллийг харна.
 - Багш ирцийг зөвхөн өөрийн хариуцсан ангид, өөрийн хэрэглэгчийн ID-гаар бүртгэнэ.
-- Нэвтрэх session browser storage-д хадгалагдахгүй (`persistSession: false`); refresh хийхэд дахин нэвтэрнэ.
+- Нэвтрэх session Supabase Auth-ийн browser storage-д хадгалагдаж, access token автоматаар шинэчлэгдэнэ; refresh хийхэд дахин нэвтрэх шаардлагагүй.
 
 ## Өгөгдөл унших ба pagination
 
@@ -57,8 +57,9 @@ Frontend-д зөвхөн Supabase publishable key ашиглана. `service_rol
 - `20261231174159_security_and_location_privacy_hardening.sql`
 - `20261231174218_realtime_and_foreign_key_indexes.sql`
 - `20270101030000_pagination_and_rls_policy_cleanup.sql`
+- `20261231194345_enforce_attendance_student_class_match.sql`
 
-Сүүлийн migration нь админы `ALL` policy-оос үүссэн давхардсан permissive policy-г үйлдэл тус бүрийн дүрмээр салгана. Эрхийн үндсэн нөхцөлүүдийг сулруулахгүй.
+RLS policy cleanup migration нь админы `ALL` policy-оос үүссэн давхардсан permissive policy-г үйлдэл тус бүрийн дүрмээр салгасан. Дараагийн migration нь `attendance.student_id` болон `attendance.class_id`-ийг нэг сурагчийн бодит ангитай нийлмэл foreign key-ээр холбож, өөр ангийн сурагчийг ирцэд холихыг database түвшинд хориглоно.
 
 ## Deploy ба шалгалт
 
