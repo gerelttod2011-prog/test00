@@ -58,6 +58,7 @@ Frontend-д зөвхөн Supabase publishable key ашиглана. `service_rol
 - `20261231174218_realtime_and_foreign_key_indexes.sql`
 - `20270101030000_pagination_and_rls_policy_cleanup.sql`
 - `20261231194345_enforce_attendance_student_class_match.sql`
+- `20261231194410_index_attendance_student_class_fk.sql`
 
 RLS policy cleanup migration нь админы `ALL` policy-оос үүссэн давхардсан permissive policy-г үйлдэл тус бүрийн дүрмээр салгасан. Дараагийн migration нь `attendance.student_id` болон `attendance.class_id`-ийг нэг сурагчийн бодит ангитай нийлмэл foreign key-ээр холбож, өөр ангийн сурагчийг ирцэд холихыг database түвшинд хориглоно.
 
