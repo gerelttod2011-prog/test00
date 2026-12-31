@@ -1,1151 +1,541 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js";
-import { getDatabase, ref, onValue, update, push, set, remove } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-database.js";
-import {
-  getAuth, initializeAuth, inMemoryPersistence, setPersistence,
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut
-} from "https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js";
-import { getAI, getGenerativeModel, GoogleAIBackend, Schema } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-ai.js";
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.5.0/firebase-app-check.js";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.110.5";
 
-// FIREBASE ТОХИРГОО
-const firebaseConfig = {
-  apiKey: "AIzaSyAM-B_4NpIXmyjTDCW7j9kYRmafBAbGlKc",
-  authDomain: "hongor-8d4c7.firebaseapp.com",
-  databaseURL: "https://hongor-8d4c7-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "hongor-8d4c7",
-  storageBucket: "hongor-8d4c7.firebasestorage.app",
-  messagingSenderId: "441995676489",
-  appId: "1:441995676489:web:b548c82e2681e8fcdb6898"
-};
-// Console > App Check хэсгээс авах reCAPTCHA Enterprise site key (AI-д шаардлагатай)
-const RECAPTCHA_SITE_KEY = "6Lewo1EuAAAAAMURc4NYkMhvQJz8c0snKRvSHB9H";
-
-const ADMIN_UID = "AZIkwRvCX5gPjftq4teI6mvHIsV2";
-
-const app = initializeApp(firebaseConfig);
-if (RECAPTCHA_SITE_KEY) {
-  initializeAppCheck(app, {
-    provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY),
-    isTokenAutoRefreshEnabled: true
-  });
-}
-const auth = getAuth(app);
-const rtdb = getDatabase(app);
-const helperAuth = initializeAuth(initializeApp(firebaseConfig, "helper"), { persistence: inMemoryPersistence });
-
-// GEMINI AI
-const ai = getAI(app, { backend: new GoogleAIBackend() });
+const SUPABASE_URL = "https://bmhieuuohlleemgnqrdn.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_N5OgUuMquFUU9BriUPwonA_dvfMnU6n";
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+});
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
-const emptyDb = () => ({ users: {}, classes: {}, students: {}, attendance: {}, aiLogs: {}, loginLogs: {}, requests: {} });
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[c]));
+const list = obj => Object.entries(obj || {}).map(([id, value]) => ({ id, ...value }));
+const selectedIds = select => [...select.selectedOptions].map(option => option.value);
+const dateToday = () => new Date().toLocaleDateString("en-CA");
+const periodOptions = selected => [1,2,3,4,5,6].map(n =>
+  '<option value="' + n + '"' + (String(n) === String(selected) ? " selected" : "") + '>' + n + '-р цаг</option>'
+).join("");
+const options = (items, selected) => items.map(item =>
+  '<option value="' + esc(item.id) + '"' + (item.id === selected ? " selected" : "") + '>' + esc(item.name) + '</option>'
+).join("");
 
-let db = emptyDb();
 let current = null;
+let db = { classes:{}, students:{}, attendance:{}, profiles:{}, classTeachers:[], requests:[], loginLogs:[], aiLogs:[] };
 let activeTab = "";
-let selectedAttDate = new Date().toLocaleDateString("en-CA");
+let selectedAttDate = dateToday();
 let selectedAttPeriod = "1";
 let selectedAttClass = "";
 let statusMsg = "";
-let mainSubs = [];
-let classSubs = [];
-let pendingLoginError = "";
+let aiHistory = [];
+let realtimeChannel = null;
+let loading = false;
 
-const $ = x => document.getElementById(x);
+const TABS = {
+  admin: [["dashboard","Хянах самбар"],["classes","Анги"],["students","Сурагч"],["teachers","Багш"],["records","Ирцийн тайлан"],["logins","Нэвтрэлт"],["requests","Хүсэлт"],["ailogs","AI лог"]],
+  teacher: [["attendance","Ирц бүртгэх"],["myrecords","Миний ангиудын ирц"]]
+};
 
-// Нэвтрэх талбарыг email болгох
-$("loginUser").type = "email";
-$("loginUser").placeholder = "Email хаягаа оруулна уу";
-const userLabel = document.querySelector('label[for="loginUser"]');
-if (userLabel) userLabel.textContent = "Email";
-
-// ТУСЛАХ ФУНКЦ
-function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[c]));
-}
-
-const list = obj => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
-const byName = (a, b) => String(a.name).localeCompare(String(b.name));
-const classList = () => list(db.classes).sort(byName);
-const studentsOf = cid => list(db.students[cid]).sort(byName);
-const teachers = () => list(db.users);
-const className = cid => db.classes[cid]?.name || "Анги сонгоогүй";
-const myClasses = () => classList().filter(c => current?.classIds?.[c.id]);
-
-function allRecords() {
-  const out = [];
-  Object.entries(db.attendance).forEach(([classId, slots]) => {
-    Object.entries(slots || {}).forEach(([slot, records]) => {
-      const [date, period] = slot.split("_");
-      Object.entries(records).forEach(([studentId, r]) => out.push({ classId, date, period, studentId, ...r }));
-    });
-  });
-  return out;
-}
-
-const options = (items, selected) => items.map(c =>
-  `<option value="${esc(c.id)}" ${c.id === selected ? "selected" : ""}>${esc(c.name)}</option>`
-).join("");
-
-const periodOptions = selected => [1, 2, 3, 4, 5, 6].map(n =>
-  `<option value="${n}" ${String(n) === String(selected) ? "selected" : ""}>${n}-р цаг</option>`
-).join("");
-
-function flash(msg) {
-  statusMsg = msg;
+function flash(message) {
+  statusMsg = message;
   render();
   setTimeout(() => { statusMsg = ""; $("flashBox")?.remove(); }, 3000);
 }
-
 async function run(action, message) {
   try {
-    await action();
+    const result = await action();
+    if (result?.error) throw result.error;
+    await loadData();
     flash(message);
-  } catch (e) {
-    alert("Алдаа гарлаа: " + e.message);
+  } catch (error) {
+    console.error(error);
+    alert("Алдаа гарлаа: " + (error.message || "Дахин оролдоно уу."));
   }
 }
-
-// ӨГӨГДӨЛ СОНСОХ
-function listen(path, apply, bucket = mainSubs) {
-  bucket.push(onValue(ref(rtdb, "school/" + path), snap => {
-    apply(snap.val());
-    render();
-  }, err => console.error(path, err)));
+function classList() { return list(db.classes).sort((a,b) => a.name.localeCompare(b.name, "mn")); }
+function studentsOf(classId) { return list(db.students[classId]).sort((a,b) => a.name.localeCompare(b.name, "mn")); }
+function teachers() { return list(db.profiles).filter(p => p.role === "teacher"); }
+function myClasses() {
+  if (current?.role === "admin") return classList();
+  const assigned = new Set(db.classTeachers.filter(x => x.teacher_id === current?.id).map(x => x.class_id));
+  return classList().filter(c => assigned.has(c.id));
 }
-
-function stopListening() {
-  [...mainSubs, ...classSubs].forEach(off => off());
-  mainSubs = [];
-  classSubs = [];
-}
-
-function listenAsAdmin() {
-  ["users", "classes", "students", "attendance", "aiLogs", "loginLogs", "requests"].forEach(key =>
-    listen(key, v => { db[key] = v || {}; })
+function className(id) { return db.classes[id]?.name || "Тодорхойгүй анги"; }
+function allRecords() {
+  const out = [];
+  Object.entries(db.attendance).forEach(([classId, slots]) =>
+    Object.entries(slots || {}).forEach(([slot, entries]) =>
+      Object.entries(entries || {}).forEach(([studentId, record]) => out.push({
+        classId, studentId, date: record.date, period: record.period,
+        status: record.status, teacherName: record.teacherName || "-"
+      }))
+    )
   );
+  return out;
 }
 
-function listenAsTeacher(uid) {
-  listen("classes", v => { db.classes = v || {}; });
-
-  mainSubs.push(onValue(ref(rtdb, "school/users/" + uid), snap => {
-    if (!snap.exists()) {
-      pendingLoginError = "Танд системд нэвтрэх эрх алга. Админтай холбогдоно уу.";
-      signOut(auth);
-      return;
-    }
-
-    current = { ...current, ...snap.val(), classIds: snap.val().classIds || {} };
-    $("userInfo").querySelector("span").textContent = `${current.name} · Багш`;
-
-    classSubs.forEach(off => off());
-    classSubs = [];
-    db.students = {};
-    db.attendance = {};
-
-    Object.keys(current.classIds).forEach(cid => {
-      listen("students/" + cid, v => { db.students[cid] = v || {}; }, classSubs);
-      listen("attendance/" + cid, v => { db.attendance[cid] = v || {}; }, classSubs);
-    });
-
-    render();
-  }, err => console.error(err)));
-}
-
-// НЭВТРЭХ / ГАРАХ
-window.login = async function() {
-  const btn = document.querySelector("#loginView button");
-  btn.disabled = true;
-  $("loginError").textContent = "Нэвтэрч байна...";
-  let position;
-  try {
-    position = await getPosition();
-  } catch (e) {
-    if (e.code === 1) {
-      $("loginError").textContent = "Байршлаа зөвшөөрөхгүй бол нэвтрэх боломжгүй.";
-      btn.disabled = false;
-      return;
-    }
-    position = null; // олдоогүй: нэвтрүүлээд ард нь үргэлжлүүлэн хайна
+async function loadData() {
+  if (!current) return;
+  const queries = await Promise.all([
+    supabase.from("classes").select("id,name,created_at").order("name"),
+    supabase.from("students").select("id,class_id,full_name,student_code").order("full_name"),
+    supabase.from("class_teachers").select("class_id,teacher_id"),
+    supabase.from("attendance").select("id,class_id,student_id,attendance_date,period,status,teacher_id,teacher_name"),
+    supabase.from("profiles").select("id,email,full_name,role,active").order("full_name"),
+    supabase.from("registration_requests").select("id,user_id,full_name,email,status,created_at").order("created_at",{ascending:false}),
+    supabase.from("login_logs").select("id,user_id,email,device,logged_in_at,latitude,longitude,accuracy_m").order("logged_in_at",{ascending:false}).limit(200),
+    supabase.from("ai_logs").select("id,user_id,email,full_name,question,created_at").order("created_at",{ascending:false}).limit(200)
+  ]);
+  for (const result of queries) {
+    if (result.error) throw result.error;
   }
-  try {
+  const [classes, students, assignments, attendance, profiles, requests, logins, aiLogs] = queries.map(x => x.data || []);
+  db.classes = Object.fromEntries(classes.map(x => [x.id, { id:x.id, name:x.name }]));
+  db.students = {};
+  students.forEach(x => {
+    (db.students[x.class_id] ||= {})[x.id] = { id:x.id, name:x.full_name, code:x.student_code || "" };
+  });
+  db.classTeachers = assignments;
+  db.attendance = {};
+  attendance.forEach(x => {
+    const slot = x.attendance_date + "_" + x.period;
+    (((db.attendance[x.class_id] ||= {})[slot] ||= {})[x.student_id]) = {
+      status:x.status, teacherId:x.teacher_id, teacherName:x.teacher_name,
+      date:x.attendance_date, period:x.period
+    };
+  });
+  db.profiles = Object.fromEntries(profiles.map(x => [x.id, {
+    id:x.id, email:x.email, name:x.full_name, role:x.role, active:x.active
+  }]));
+  db.requests = requests;
+  db.loginLogs = logins;
+  db.aiLogs = aiLogs;
+}
+function subscribeRealtime() {
+  if (realtimeChannel) supabase.removeChannel(realtimeChannel);
+  realtimeChannel = supabase.channel("school-data")
+    .on("postgres_changes", { event:"*", schema:"public" }, () => {
+      if (!loading && current) loadData().then(render).catch(console.error);
+    }).subscribe();
+}
+function stopRealtime() {
+  if (realtimeChannel) supabase.removeChannel(realtimeChannel);
+  realtimeChannel = null;
+}
+
+async function captureLogin(user) {
+  let location = {};
+  if ($("allowLocation")?.checked && navigator.geolocation) {
+    try {
+      const position = await new Promise((resolve,reject) =>
+        navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,maximumAge:300000,timeout:8000}));
+      location = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy_m: Math.max(1,Math.round(position.coords.accuracy))
+      };
+    } catch (error) {
+      console.warn("GPS check-in skipped:", error.message);
+    }
+  }
+  const ua = navigator.userAgent;
+  const device = (/Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "Бусад")
+    + " · " + (/SamsungBrowser/.test(ua) ? "Samsung Internet" : /Edg/.test(ua) ? "Edge" : /Firefox/.test(ua) ? "Firefox" : /Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "Бусад");
+  const { error } = await supabase.from("login_logs").insert({
+    user_id:user.id, email:user.email || "", device, ...location
+  });
+  if (error) console.warn("Нэвтрэлтийн лог хадгалсангүй:", error.message);
+}
+
+async function loadCurrentUser(session) {
+  if (!session?.user) {
+    current = null;
+    db = { classes:{}, students:{}, attendance:{}, profiles:{}, classTeachers:[], requests:[], loginLogs:[], aiLogs:[] };
+    stopRealtime();
+    $("appView").classList.add("hidden");
+    $("loginView").classList.remove("hidden");
+    $("userInfo").textContent = "";
+    $("tabs").innerHTML = "";
+    $("content").innerHTML = "";
     $("loginError").textContent = "";
-    await setPersistence(auth, inMemoryPersistence);
-    const { user } = await signInWithEmailAndPassword(auth, $("loginUser").value.trim(), $("loginPass").value);
-    startTracking(user, position);
-  } catch (e) {
-    console.error(e);
-    $("loginError").textContent = "Email эсвэл нууц үг буруу байна.";
+    $("dbStatus").textContent = "Supabase өгөгдлийн сантай холбогдоход бэлэн.";
+    return;
   }
-  btn.disabled = false;
+  loading = true;
+  try {
+    const { data: profile, error } = await supabase.from("profiles")
+      .select("id,email,full_name,role,active").eq("id",session.user.id).single();
+    if (error || !profile) throw error || new Error("Профайл олдсонгүй.");
+    if (!profile.active) {
+      $("loginError").textContent = "Бүртгэл баталгаажаагүй байна. Админ зөвшөөрсний дараа нэвтэрнэ.";
+      await supabase.auth.signOut();
+      return;
+    }
+    current = { id:profile.id, email:profile.email, name:profile.full_name, role:profile.role };
+    await loadData();
+    $("appView").classList.remove("hidden");
+    $("loginView").classList.add("hidden");
+    document.querySelector(".information")?.classList.add("hidden");
+    $("userInfo").innerHTML =
+      '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
+      '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
+    aiHistory = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem("aiHistory_" + current.id) || "null");
+      if (saved?.date === dateToday() && Array.isArray(saved.items)) aiHistory = saved.items.slice(-10);
+    } catch {}
+    buildTabs();
+    subscribeRealtime();
+  } catch (error) {
+    console.error(error);
+    $("loginError").textContent = "Хэрэглэгчийн мэдээллийг уншиж чадсангүй. Админтай холбогдоно уу.";
+    await supabase.auth.signOut();
+  } finally {
+    loading = false;
+  }
+}
+
+window.login = async function() {
+  const button = document.querySelector("#loginView button[type=submit]");
+  button.disabled = true;
+  $("loginError").textContent = "Нэвтэрч байна...";
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email:$("loginUser").value.trim(), password:$("loginPass").value
+    });
+    if (error) throw error;
+    if (data.user) await captureLogin(data.user);
+  } catch (error) {
+    $("loginError").textContent = "Email эсвэл нууц үг буруу байна.";
+  } finally {
+    button.disabled = false;
+  }
 };
-
-window.logout = () => signOut(auth);
-
-// БҮРТГЭЛ ҮҮСГЭХ ХҮСЭЛТ
-// emailjs.com дээр бүртгүүлж эдгээрийг бөглөвөл хүсэлт бүр Gmail-д мэдэгдэнэ
-const EMAILJS = { service_id: "", template_id: "", user_id: "" };
-let registering = false;
-
+window.logout = async () => { stopRealtime(); await supabase.auth.signOut(); };
 window.register = async function() {
   const name = $("regName").value.trim();
   const email = $("regEmail").value.trim();
   const password = $("regPass").value;
-  const msg = $("regMsg");
-  if (!name || !email || password.length < 6) return (msg.textContent = "Нэр, email, 6-аас дээш тэмдэгттэй нууц үг оруулна уу.");
+  if (!name || !email || password.length < 8) {
+    $("regMsg").textContent = "Нэр, email, 8-аас дээш тэмдэгттэй нууц үг оруулна уу.";
+    return;
+  }
   $("regBtn").disabled = true;
-  msg.textContent = "Илгээж байна...";
-  registering = true;
+  $("regMsg").textContent = "Бүртгэж байна...";
   try {
-    await setPersistence(auth, inMemoryPersistence);
-    let cred;
-    try {
-      cred = await createUserWithEmailAndPassword(auth, email, password);
-    } catch (e) {
-      if (e.code !== "auth/email-already-in-use") throw e;
-      cred = await signInWithEmailAndPassword(auth, email, password);
-    }
-    await set(ref(rtdb, "school/requests/" + cred.user.uid), { name, email, time: Date.now() });
-    msg.textContent = "Хүсэлт илгээгдлээ. Админ зөвшөөрсний дараа нэвтэрнэ үү.";
-    notifyAdmin(name, email);
-  } catch (e) {
-    console.error(e);
-    msg.textContent = "Хүсэлт илгээж чадсангүй. Мэдээллээ шалгаад дахин оролдоно уу.";
+    const { error } = await supabase.auth.signUp({
+      email, password,
+      options: { data:{ full_name:name }, emailRedirectTo:location.href.split("#")[0] }
+    });
+    if (error) throw error;
+    $("regMsg").textContent = "Бүртгэлийн хүсэлт үүслээ. Email-ээ баталгаажуулаад админы зөвшөөрлийг хүлээнэ үү.";
+    $("regName").value = $("regEmail").value = $("regPass").value = "";
+  } catch (error) {
+    $("regMsg").textContent = "Бүртгэл үүссэнгүй. Мэдээллээ шалгаад дахин оролдоно уу.";
+    console.error(error);
   } finally {
-    await signOut(auth);
-    registering = false;
     $("regBtn").disabled = false;
   }
 };
 
-async function notifyAdmin(name, email) {
-  if (!EMAILJS.service_id) return;
-  try {
-    await fetch("https://api.emailjs.com/api/v1.0/email/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...EMAILJS, template_params: { name, email } })
-    });
-  } catch (e) {
-    console.warn("Email:", e.message);
-  }
-}
-
-function requestsPage() {
-  const rows = list(db.requests).sort((a, b) => b.time - a.time).map(r => `
-    <tr>
-      <td>${esc(r.name)}</td>
-      <td>${esc(r.email)}</td>
-      <td><select multiple id="req_${esc(r.id)}">${options(classList())}</select></td>
-      <td><button class="smallbtn" onclick="approveRequest('${esc(r.id)}')">Зөвшөөрөх</button>
-          <button class="danger smallbtn" onclick="rejectRequest('${esc(r.id)}')">Татгалзах</button></td>
-    </tr>`).join("");
-  return `<div class="panel"><h2>Бүртгэлийн хүсэлт</h2><table>
-    <tr><th>Нэр</th><th>Email</th><th>Анги оноох</th><th>Шийдвэр</th></tr>
-    ${rows || "<tr><td colspan='4'>Хүсэлт алга.</td></tr>"}
-  </table></div>`;
-}
-
-window.approveRequest = function(uid) {
-  const r = db.requests[uid];
-  const classIds = selectedIds($("req_" + uid));
-  if (!r || !Object.keys(classIds).length) return alert("Дор хаяж нэг анги сонгоно уу.");
-  run(() => update(ref(rtdb, "school"), {
-    [`users/${uid}`]: { name: r.name, email: r.email, classIds },
-    [`requests/${uid}`]: null
-  }), "Багш зөвшөөрөгдлөө.");
-};
-
-window.rejectRequest = function(uid) {
-  if (!confirm("Хүсэлтээс татгалзах уу?")) return;
-  run(() => remove(ref(rtdb, "school/requests/" + uid)), "Татгалзлаа.");
-};
-
-// БАЙРШИЛ БА ТӨХӨӨРӨМЖ
-// Эхлээд сүлжээгээр түргэн, болохгүй бол GPS-ээр удаан хүлээнэ
-async function getPosition() {
-  const get = options => new Promise((ok, fail) =>
-    navigator.geolocation.getCurrentPosition(ok, fail, options));
-  try {
-    return await get({ enableHighAccuracy: false, maximumAge: 600000, timeout: 8000 });
-  } catch (e) {
-    if (e.code === 1) throw e; // зөвшөөрөөгүй
-    return get({ enableHighAccuracy: true, maximumAge: 600000, timeout: 10000 });
-  }
-}
-
-async function deviceName() {
-  const ua = navigator.userAgent;
-  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad"
-    : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows"
-    : /Mac/.test(ua) ? "Mac" : "Бусад";
-  const browser = /Edg/.test(ua) ? "Edge" : /OPR/.test(ua) ? "Opera"
-    : /SamsungBrowser/.test(ua) ? "Samsung Internet"
-    : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Chrome|CriOS/.test(ua) ? "Chrome"
-    : /Safari/.test(ua) ? "Safari" : "Бусад";
-  let model = "";
-  try {
-    model = (await navigator.userAgentData?.getHighEntropyValues(["model"]))?.model || "";
-  } catch (e) {}
-  return [os, model, browser].filter(Boolean).join(" · ");
-}
-
-// Нэг хэрэглэгч + нэг төхөөрөмж = нэг мөр. Сайт нээлттэй үед байршлыг шинэчилнэ.
-let trackId = null;
-
-function stopTracking() {
-  if (trackId !== null) navigator.geolocation.clearWatch(trackId);
-  trackId = null;
-}
-
-function deviceId() {
-  let id = "";
-  try {
-    id = localStorage.getItem("deviceId") || "";
-    if (!id) {
-      id = crypto.randomUUID();
-      localStorage.setItem("deviceId", id);
-    }
-  } catch (e) {}
-  return id || "unknown";
-}
-
-async function startTracking(user, firstPosition) {
-  stopTracking();
-  const device = await deviceName();
-  const path = ref(rtdb, `school/loginLogs/${user.uid}_${deviceId()}`);
-  const loginTime = Date.now();
-  let ip = "";
-  try {
-    const res = await fetch("https://api.ipify.org?format=json", { signal: AbortSignal.timeout(5000) });
-    ip = (await res.json()).ip || "";
-  } catch (e) {
-    console.warn("IP:", e.message);
-  }
-  let lastSaved = 0, lastAccuracy = Infinity, lastPlace = null, address = {};
-
-  const save = async ({ coords }) => {
-    if (auth.currentUser?.uid !== user.uid) return;
-    const age = Date.now() - lastSaved;
-    // Нарийвчлал 2 дахин сайжирвал шууд, бусад үед 30 секунд тутам хадгална
-    if (age < 30000 && coords.accuracy > lastAccuracy / 2) return;
-    // Саяхны нарийн байршлыг бүдүүн утгаар дарахгүй
-    if (age < 120000 && coords.accuracy > 200 && coords.accuracy > lastAccuracy * 3) return;
-    lastSaved = Date.now();
-    lastAccuracy = coords.accuracy;
-    const { latitude: lat, longitude: lon, accuracy } = coords;
-    // Мэдэгдэхүйц (≈50м) шилжсэн үед л хаягийг дахин асууна
-    if (!lastPlace || Math.abs(lat - lastPlace.lat) > 0.0005 || Math.abs(lon - lastPlace.lon) > 0.0007) {
-      try {
-        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=mn&lat=${lat}&lon=${lon}`);
-        const a = (await res.json()).address || {};
-        address = {
-          city: a.city || a.state || "",
-          district: a.city_district || a.county || a.district || "",
-          khoroo: a.quarter || a.suburb || a.neighbourhood || ""
-        };
-        lastPlace = { lat, lon };
-      } catch (e) {
-        console.warn("Хаяг:", e.message);
-      }
-    }
-    if (auth.currentUser?.uid !== user.uid) return;
-    try {
-      await set(path, {
-        uid: user.uid, email: user.email, device, ip, loginTime, time: Date.now(),
-        lat, lon, accuracy: Math.round(accuracy), ...address
-      });
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  if (firstPosition) {
-    await save(firstPosition);
-  } else {
-    try {
-      await set(path, { uid: user.uid, email: user.email, device, ip, loginTime, time: Date.now() });
-    } catch (e) {
-      console.error(e);
-    }
-  }
-  lastSaved = 0; // эхний нарийвчилсан байршлыг шууд хадгална
-  if (auth.currentUser?.uid !== user.uid) return;
-  stopTracking();
-  trackId = navigator.geolocation.watchPosition(save, e => console.warn("Байршил:", e.message),
-    { enableHighAccuracy: true, maximumAge: 0 });
-}
-
-onAuthStateChanged(auth, user => {
-  if (registering) return;
-  stopListening();
-  db = emptyDb();
-  current = null;
-  activeTab = "";
-  selectedAttClass = "";
-  statusMsg = "";
-
-  document.querySelector("#loginView form")?.reset();
-  $("tabs").innerHTML = "";
-  $("content").innerHTML = "";
-  $("appView").classList.toggle("hidden", !user);
-  $("loginView").classList.toggle("hidden", !!user);
-  document.querySelector(".information")?.classList.toggle("hidden", !!user);
-  if ($("dbStatus")) $("dbStatus").textContent = "Админ эсвэл бүртгэлтэй багшийн эрхээр нэвтэрнэ.";
-
-  if (!user) {
-    stopTracking();
-    $("userInfo").textContent = "";
-    $("loginError").textContent = pendingLoginError;
-    pendingLoginError = "";
-    return;
-  }
-
-  const isAdmin = user.uid === ADMIN_UID;
-  current = { uid: user.uid, role: isAdmin ? "admin" : "teacher", name: isAdmin ? "Администратор" : "", classIds: {} };
-
-  $("userInfo").innerHTML =
-    `<span>${isAdmin ? "Администратор · Админ" : "Багш"}</span>
-     <small class="muted">📍 Байршил шинэчлэгдэж байна · v3</small>
-     <button class="smallbtn secondary" onclick="logout()">Гарах</button>`;
-
-  loadAiHistory(user.uid);
-  buildTabs();
-  if (isAdmin) listenAsAdmin();
-  else listenAsTeacher(user.uid);
-});
-
-// ЦЭС
-const TABS = {
-  admin: [["dashboard", "Хянах самбар"], ["classes", "Анги"], ["students", "Сурагч"], ["teachers", "Багш"], ["records", "Ирцийн тайлан"], ["logins", "Нэвтрэлт"], ["requests", "Хүсэлт"], ["ailogs", "AI лог"]],
-  teacher: [["attendance", "Ирц бүртгэх"], ["myrecords", "Миний ангиудын ирц"]]
-};
-
+const TABS_UNUSED = null;
 function buildTabs() {
-  $("tabs").innerHTML = TABS[current.role].map(([key, name]) =>
-    `<button class="secondary" onclick="showTab('${key}')">${name}</button>`
+  $("tabs").innerHTML = TABS[current.role].map(([key,name]) =>
+    '<button class="secondary" onclick="showTab(\'' + key + '\')">' + name + '</button>'
   ).join("");
   showTab(TABS[current.role][0][0]);
 }
-
-window.showTab = function(tab) {
-  if (!current || !TABS[current.role].some(t => t[0] === tab)) return;
+window.showTab = tab => {
+  if (!current || !TABS[current.role].some(x => x[0] === tab)) return;
   activeTab = tab;
   render();
 };
-
 function render() {
   if (!current || !activeTab) return;
   const pages = {
-    dashboard, classes: classesPage, students: studentsPage, teachers: teachersPage,
-    records: recordsPage, myrecords: recordsPage, attendance: attendancePage,
-    ailogs: aiLogsPage, logins: loginsPage, requests: requestsPage
+    dashboard, classes:classesPage, students:studentsPage, teachers:teachersPage,
+    records:recordsPage, myrecords:recordsPage, attendance:attendancePage,
+    ailogs:aiLogsPage, logins:loginsPage, requests:requestsPage
   };
-  const banner = statusMsg ? `<div id="flashBox" class="toast">✅ ${esc(statusMsg)}</div>` : "";
-  $("content").innerHTML = banner + pages[activeTab]();
+  const banner = statusMsg ? '<div id="flashBox" class="toast">✅ ' + esc(statusMsg) + '</div>' : "";
+  $("content").innerHTML = banner + (pages[activeTab] ? pages[activeTab]() : "");
 }
-
-// ХЯНАХ САМБАР
 function dashboard() {
-  const totalStudents = Object.keys(db.students).reduce((n, cid) => n + studentsOf(cid).length, 0);
-  const cards = [["Нийт анги", classList().length], ["Нийт сурагч", totalStudents], ["Нийт багш", teachers().length], ["Ирцийн бүртгэл", allRecords().length]];
-  return `<div class="grid">${cards.map(([name, n]) =>
-    `<div class="card"><div class="muted">${name}</div><h2>${n}</h2></div>`).join("")}</div>`;
+  const totalStudents = Object.values(db.students).reduce((n, group) => n + Object.keys(group).length, 0);
+  const cards = [["Нийт анги",classList().length],["Нийт сурагч",totalStudents],["Нийт багш",teachers().length],["Ирцийн бүртгэл",allRecords().length]];
+  return '<div class="grid">' + cards.map(([name,n]) =>
+    '<div class="card"><div class="muted">' + name + '</div><h2>' + n + '</h2></div>'
+  ).join("") + '</div>';
 }
-
-// АНГИ
 function classesPage() {
-  const rows = classList().map(c => `
-    <tr>
-      <td>${esc(c.name)}</td>
-      <td>${studentsOf(c.id).length}</td>
-      <td>${esc(teachers().filter(t => t.classIds?.[c.id]).map(t => t.name).join(", ") || "Томилоогүй")}</td>
-      <td><button class="danger smallbtn" onclick="deleteClass('${c.id}')">Устгах</button></td>
-    </tr>`).join("");
-  return `<div class="panel">
-    <h2>Анги удирдах</h2>
-    <input id="className" placeholder="Жишээ: 9А анги">
-    <button onclick="addClass()">+ Анги нэмэх</button>
-    <table>
-      <tr><th>Анги</th><th>Сурагч</th><th>Багш</th><th>Үйлдэл</th></tr>
-      ${rows || "<tr><td colspan='4'>Анги алга.</td></tr>"}
-    </table>
-  </div>`;
+  const rows = classList().map(c => {
+    const assigned = db.classTeachers.filter(x => x.class_id === c.id).map(x => db.profiles[x.teacher_id]?.name || "Багш").join(", ");
+    return '<tr><td>' + esc(c.name) + '</td><td>' + studentsOf(c.id).length + '</td><td>' + esc(assigned || "Томилоогүй") +
+      '</td><td><button class="danger smallbtn" onclick="deleteClass(\'' + c.id + '\')">Устгах</button></td></tr>';
+  }).join("");
+  return '<div class="panel"><h2>Анги удирдах</h2><input id="className" placeholder="Жишээ: 9А анги">' +
+    '<button onclick="addClass()">+ Анги нэмэх</button><table><tr><th>Анги</th><th>Сурагч</th><th>Багш</th><th>Үйлдэл</th></tr>' +
+    (rows || '<tr><td colspan="4">Анги алга.</td></tr>') + '</table></div>';
 }
-
-window.addClass = function() {
+window.addClass = () => {
   const name = $("className").value.trim();
   if (!name) return alert("Ангийн нэр оруулна уу.");
-  if (classList().some(c => c.name.toLowerCase() === name.toLowerCase())) return alert("Ийм анги бүртгэлтэй байна.");
-  run(() => set(push(ref(rtdb, "school/classes")), { name }), "Анги нэмэгдлээ.");
+  run(() => supabase.from("classes").insert({name}), "Анги нэмэгдлээ.");
 };
-
-window.deleteClass = function(cid) {
+window.deleteClass = id => {
   if (!confirm("Анги, түүний сурагчид болон ирцийг устгах уу?")) return;
-  const changes = { [`classes/${cid}`]: null, [`students/${cid}`]: null, [`attendance/${cid}`]: null };
-  teachers().forEach(t => { changes[`users/${t.id}/classIds/${cid}`] = null; });
-  run(() => update(ref(rtdb, "school"), changes), "Анги устгагдлаа.");
+  run(() => supabase.from("classes").delete().eq("id",id), "Анги устгагдлаа.");
 };
-
-// СУРАГЧ
 function studentsPage() {
-  const rows = classList().flatMap(c => studentsOf(c.id).map(s => `
-    <tr>
-      <td>${esc(s.name)}</td>
-      <td>${esc(s.code || "-")}</td>
-      <td>${esc(c.name)}</td>
-      <td><button class="danger smallbtn" onclick="deleteStudent('${c.id}','${s.id}')">Устгах</button></td>
-    </tr>`)).join("");
-  return `<div class="panel">
-    <h2>Сурагч нэмэх</h2>
-    <input id="studentName" placeholder="Овог нэр">
-    <input id="studentCode" placeholder="Сурагчийн код">
-    <select id="studentClass"><option value="">Анги сонгох</option>${options(classList())}</select>
-    <button onclick="addStudent()">Сурагч бүртгэх</button>
-    <h3>Сурагчдын жагсаалт</h3>
-    <table>
-      <tr><th>Нэр</th><th>Код</th><th>Анги</th><th>Үйлдэл</th></tr>
-      ${rows || "<tr><td colspan='4'>Сурагч алга.</td></tr>"}
-    </table>
-  </div>`;
+  const rows = classList().flatMap(c => studentsOf(c.id).map(s =>
+    '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.code || "-") + '</td><td>' + esc(c.name) +
+    '</td><td><button class="danger smallbtn" onclick="deleteStudent(\'' + c.id + '\',\'' + s.id + '\')">Устгах</button></td></tr>'
+  )).join("");
+  return '<div class="panel"><h2>Сурагч нэмэх</h2><input id="studentName" placeholder="Овог нэр">' +
+    '<input id="studentCode" placeholder="Сурагчийн код"><select id="studentClass"><option value="">Анги сонгох</option>' +
+    options(classList()) + '</select><button onclick="addStudent()">Сурагч бүртгэх</button><h3>Сурагчдын жагсаалт</h3>' +
+    '<table><tr><th>Нэр</th><th>Код</th><th>Анги</th><th>Үйлдэл</th></tr>' +
+    (rows || '<tr><td colspan="4">Сурагч алга.</td></tr>') + '</table></div>';
 }
-
-window.addStudent = function() {
-  const name = $("studentName").value.trim();
-  const code = $("studentCode").value.trim();
-  const cid = $("studentClass").value;
-  if (!name || !cid) return alert("Нэр болон ангиа сонгоно уу.");
-  run(() => set(push(ref(rtdb, "school/students/" + cid)), { name, code }), "Сурагч бүртгэгдлээ.");
+window.addStudent = () => {
+  const name = $("studentName").value.trim(), class_id = $("studentClass").value;
+  const student_code = $("studentCode").value.trim() || null;
+  if (!name || !class_id) return alert("Нэр болон ангиа сонгоно уу.");
+  run(() => supabase.from("students").insert({full_name:name,class_id,student_code}), "Сурагч бүртгэгдлээ.");
 };
-
-window.deleteStudent = function(cid, sid) {
-  if (!confirm("Сурагчийг устгах уу?")) return;
-  const changes = { [`students/${cid}/${sid}`]: null };
-  Object.keys(db.attendance[cid] || {}).forEach(slot => { changes[`attendance/${cid}/${slot}/${sid}`] = null; });
-  run(() => update(ref(rtdb, "school"), changes), "Сурагч устгагдлаа.");
+window.deleteStudent = (classId,studentId) => {
+  if (!confirm("Сурагчийг устгах уу? Ирцийн бичлэгүүд мөн устна.")) return;
+  run(() => supabase.from("students").delete().eq("id",studentId).eq("class_id",classId), "Сурагч устгагдлаа.");
 };
-
-// БАГШ
 function teachersPage() {
-  const rows = teachers().map(t => `
-    <tr>
-      <td>${esc(t.name)}</td>
-      <td>${esc(t.email)}</td>
-      <td><select multiple onchange="assignTeacher('${t.id}', this)">
-        ${classList().map(c => `<option value="${c.id}" ${t.classIds?.[c.id] ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
-      </select></td>
-      <td><button class="danger smallbtn" onclick="deleteTeacher('${t.id}')">Устгах</button></td>
-    </tr>`).join("");
-  return `<div class="panel">
-    <h2>Багш бүртгэх</h2>
-    <input id="teacherName" placeholder="Нэр">
-    <input id="teacherEmail" type="email" placeholder="Email">
-    <input id="teacherPass" type="password" placeholder="Нууц үг (6+)">
-    <label for="teacherClasses">Хариуцах ангиуд</label>
-    <select id="teacherClasses" multiple>${options(classList())}</select>
-    <button onclick="addTeacher()">Багш бүртгэх</button>
-    <h3>Бүртгэлтэй багш нар</h3>
-    <table>
-      <tr><th>Нэр</th><th>Email</th><th>Хариуцах анги</th><th>Үйлдэл</th></tr>
-      ${rows || "<tr><td colspan='4'>Багш алга.</td></tr>"}
-    </table>
-  </div>`;
+  const rows = teachers().map(t => {
+    const assigned = db.classTeachers.filter(x => x.teacher_id === t.id).map(x => x.class_id);
+    return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.email) + '</td><td><select multiple onchange="assignTeacher(\'' + t.id + '\',this)">' +
+      classList().map(c => '<option value="' + c.id + '"' + (assigned.includes(c.id) ? " selected" : "") + '>' + esc(c.name) + '</option>').join("") +
+      '</select></td><td><button class="danger smallbtn" onclick="deactivateTeacher(\'' + t.id + '\')">Эрх хаах</button></td></tr>';
+  }).join("");
+  return '<div class="panel"><h2>Багшийн эрх</h2><p>Шинэ багш бүртгүүлэх хүсэлтээ нэвтрэх хэсгийн “Бүртгэл үүсгэх” цэсээр илгээнэ.</p>' +
+    '<table><tr><th>Нэр</th><th>Email</th><th>Хариуцах анги</th><th>Эрх</th></tr>' +
+    (rows || '<tr><td colspan="4">Багш алга.</td></tr>') + '</table></div>';
 }
-
-const selectedIds = select => Object.fromEntries([...select.selectedOptions].map(o => [o.value, true]));
-
-window.addTeacher = function() {
-  const name = $("teacherName").value.trim();
-  const email = $("teacherEmail").value.trim();
-  const password = $("teacherPass").value;
-  const classIds = selectedIds($("teacherClasses"));
-  if (!name || !email || password.length < 6 || !Object.keys(classIds).length) {
-    return alert("Нэр, email, 6-аас дээш тэмдэгттэй нууц үг, дор хаяж нэг анги оруулна уу.");
-  }
+window.assignTeacher = async (teacherId,select) => {
+  const ids = selectedIds(select);
+  try {
+    const del = await supabase.from("class_teachers").delete().eq("teacher_id",teacherId);
+    if (del.error) throw del.error;
+    if (ids.length) {
+      const ins = await supabase.from("class_teachers").insert(ids.map(class_id => ({class_id,teacher_id:teacherId})));
+      if (ins.error) throw ins.error;
+    }
+    await loadData(); flash("Багшийн ангиуд шинэчлэгдлээ.");
+  } catch (error) { alert("Алдаа: " + error.message); }
+};
+window.deactivateTeacher = id => {
+  if (!confirm("Энэ багшийн нэвтрэх эрхийг хаах уу?")) return;
   run(async () => {
-    const { user } = await createUserWithEmailAndPassword(helperAuth, email, password);
-    await set(ref(rtdb, "school/users/" + user.uid), { name, email, classIds });
-    await signOut(helperAuth);
-  }, "Багш бүртгэгдлээ.");
+    const a = await supabase.from("class_teachers").delete().eq("teacher_id",id);
+    if (a.error) throw a.error;
+    return supabase.from("profiles").update({active:false}).eq("id",id);
+  }, "Багшийн эрх хаагдлаа.");
 };
-
-window.assignTeacher = function(uid, select) {
-  run(() => set(ref(rtdb, `school/users/${uid}/classIds`), selectedIds(select)), "Багшийн ангиуд шинэчлэгдлээ.");
+function requestsPage() {
+  const pending = db.requests.filter(x => x.status === "pending");
+  const rows = pending.map(r => '<tr><td>' + esc(r.full_name) + '</td><td>' + esc(r.email) + '</td><td>' +
+    '<select multiple id="req_' + r.user_id + '">' + options(classList()) + '</select></td><td>' +
+    '<button class="smallbtn" onclick="approveRequest(\'' + r.user_id + '\')">Зөвшөөрөх</button> ' +
+    '<button class="danger smallbtn" onclick="rejectRequest(\'' + r.user_id + '\')">Татгалзах</button></td></tr>').join("");
+  return '<div class="panel"><h2>Бүртгэлийн хүсэлт</h2><table><tr><th>Нэр</th><th>Email</th><th>Анги оноох</th><th>Шийдвэр</th></tr>' +
+    (rows || '<tr><td colspan="4">Хүлээгдэж буй хүсэлт алга.</td></tr>') + '</table></div>';
+}
+window.approveRequest = async userId => {
+  const select = $("req_" + userId), classIds = select ? selectedIds(select) : [];
+  if (!classIds.length) return alert("Дор хаяж нэг анги сонгоно уу.");
+  try {
+    const profile = await supabase.from("profiles").update({active:true,role:"teacher"}).eq("id",userId);
+    if (profile.error) throw profile.error;
+    const assign = await supabase.from("class_teachers").insert(classIds.map(class_id => ({class_id,teacher_id:userId})));
+    if (assign.error) throw assign.error;
+    const req = await supabase.from("registration_requests").update({status:"approved"}).eq("user_id",userId);
+    if (req.error) throw req.error;
+    await loadData(); flash("Багшийн бүртгэл зөвшөөрөгдлөө.");
+  } catch (error) { alert("Алдаа: " + error.message); }
 };
-
-window.deleteTeacher = function(uid) {
-  if (!confirm("Багшийн эрхийг устгах уу?")) return;
-  run(() => remove(ref(rtdb, "school/users/" + uid)), "Багшийн эрх устгагдлаа.");
+window.rejectRequest = id => {
+  if (!confirm("Хүсэлтээс татгалзах уу?")) return;
+  run(() => supabase.from("registration_requests").update({status:"rejected"}).eq("user_id",id), "Хүсэлтээс татгалзлаа.");
 };
-
-// НЭВТРЭЛТИЙН БҮРТГЭЛ (зөвхөн админ харна)
 function loginsPage() {
-  const rows = list(db.loginLogs).sort((a, b) => b.time - a.time).map(l => `
-    <tr>
-      <td>${esc(new Date(l.time).toLocaleString("sv-SE"))}</td>
-      <td>${esc(db.users[l.uid]?.name || l.email)}</td>
-      <td>${esc(l.device || "-")}</td>
-      <td>${esc(l.ip || "-")}</td>
-      <td>${esc(l.city || "-")}</td>
-      <td>${esc(l.district || "-")}</td>
-      <td>${esc(l.khoroo || "-")}</td>
-      <td>${l.lat ? `<a href="https://maps.google.com/?q=${Number(l.lat)},${Number(l.lon)}" target="_blank">${Number(l.lat).toFixed(5)}, ${Number(l.lon).toFixed(5)}</a> (±${Number(l.accuracy)}м)` : "Байршил олдоогүй, хайж байна"}</td>
-    </tr>`).join("");
-  return `<div class="panel"><h2>Нэвтрэлтийн бүртгэл</h2><table>
-    <tr><th>Сүүлд шинэчилсэн</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>IP хаяг</th><th>Аймаг/хот</th><th>Дүүрэг</th><th>Хороо</th><th>GPS</th></tr>
-    ${rows || "<tr><td colspan='8'>Бүртгэл алга.</td></tr>"}
-  </table><small>Хаягийн мэдээлэл © OpenStreetMap</small></div>`;
+  const rows = db.loginLogs.map(l => {
+    const gps = l.latitude != null && l.longitude != null
+      ? '<a href="https://maps.google.com/?q=' + Number(l.latitude) + ',' + Number(l.longitude) + '" target="_blank" rel="noopener noreferrer">' +
+        Number(l.latitude).toFixed(5) + ', ' + Number(l.longitude).toFixed(5) + '</a> (±' + esc(l.accuracy_m || "?") + 'м)'
+      : "Байршил зөвшөөрөөгүй";
+    return '<tr><td>' + esc(new Date(l.logged_in_at).toLocaleString("sv-SE")) + '</td><td>' +
+      esc(db.profiles[l.user_id]?.name || l.email) + '</td><td>' + esc(l.device || "-") + '</td><td>' + gps + '</td></tr>';
+  }).join("");
+  return '<div class="panel"><h2>Нэвтрэлтийн бүртгэл</h2><p class="muted">Зөвхөн хэрэглэгч зөвшөөрсөн үед нэвтрэх үеийн нэг удаагийн GPS тэмдэглэл хадгална. IP болон тасралтгүй байршил цуглуулахгүй.</p>' +
+    '<table><tr><th>Цаг</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>GPS</th></tr>' +
+    (rows || '<tr><td colspan="4">Бүртгэл алга.</td></tr>') + '</table></div>';
 }
-
-// AI ЛОГ: хориотой асуулт (зөвхөн админ харна)
 function aiLogsPage() {
-  const rows = list(db.aiLogs).sort((a, b) => b.time - a.time).map(l => `
-    <tr>
-      <td>${esc(new Date(l.time).toLocaleString("sv-SE"))}</td>
-      <td>${esc(l.name || "-")}</td>
-      <td>${esc(l.email)}</td>
-      <td>${esc(l.text)}</td>
-    </tr>`).join("");
-  return `<div class="panel">
-    <h2>AI-д бичсэн хориотой асуултууд</h2>
-    <table>
-      <tr><th>Цаг</th><th>Нэр</th><th>Email</th><th>Бичсэн зүйл</th></tr>
-      ${rows || "<tr><td colspan='4'>Бүртгэл алга.</td></tr>"}
-    </table>
-  </div>`;
+  const rows = db.aiLogs.map(l => '<tr><td>' + esc(new Date(l.created_at).toLocaleString("sv-SE")) +
+    '</td><td>' + esc(l.full_name || "-") + '</td><td>' + esc(l.email) + '</td><td>' + esc(l.question) + '</td></tr>').join("");
+  return '<div class="panel"><h2>AI асуултын лог</h2><table><tr><th>Цаг</th><th>Нэр</th><th>Email</th><th>Асуулт</th></tr>' +
+    (rows || '<tr><td colspan="4">Лог алга.</td></tr>') + '</table></div>';
 }
-
-// ИРЦ
-window.changeAttClass = v => { selectedAttClass = v; render(); };
-window.changeAttDate = v => { if (v) { selectedAttDate = v; render(); } };
-window.changeAttPeriod = v => { selectedAttPeriod = v; render(); };
-
+window.changeAttClass = value => { selectedAttClass=value; render(); };
+window.changeAttDate = value => { if(value){selectedAttDate=value;render();} };
+window.changeAttPeriod = value => { selectedAttPeriod=value; render(); };
 function attendancePage() {
   const classes = myClasses();
-  if (!classes.length) {
-    return `<div class="panel"><h2>Ирц бүртгэх</h2><p>Танд анги оноогоогүй байна. Админтай холбогдоно уу.</p></div>`;
-  }
+  if (!classes.length) return '<div class="panel"><h2>Ирц бүртгэх</h2><p>Танд анги оноогоогүй байна. Админтай холбогдоно уу.</p></div>';
   if (!classes.some(c => c.id === selectedAttClass)) selectedAttClass = classes[0].id;
-  const cid = selectedAttClass;
-  const students = studentsOf(cid);
-  const saved = db.attendance[cid]?.[`${selectedAttDate}_${selectedAttPeriod}`] || {};
-  const rows = students.map((s, i) => `
-    <tr>
-      <td>${i + 1}</td>
-      <td>${esc(s.name)}</td>
-      <td><select id="st_${s.id}">
-        <option value="">Сонгох</option>
-        ${STATUSES.map(([v, icon]) => `<option value="${v}" ${saved[s.id]?.status === v ? "selected" : ""}>${icon} ${v}</option>`).join("")}
-      </select></td>
-    </tr>`).join("");
-  return `<div class="panel">
-    <h2>Ирц бүртгэх</h2>
-    <label>Анги сонгох</label>
-    <select onchange="changeAttClass(this.value)">${options(classes, cid)}</select>
-    <label>Огноо сонгох</label>
-    <input type="date" value="${selectedAttDate}" onchange="changeAttDate(this.value)">
-    <label>Хичээлийн цаг</label>
-    <select onchange="changeAttPeriod(this.value)">${periodOptions(selectedAttPeriod)}</select>
-    <table>
-      <tr><th>№</th><th>Сурагч</th><th>Ирцийн төлөв</th></tr>
-      ${rows || "<tr><td colspan='3'>Сурагч бүртгээгүй байна.</td></tr>"}
-    </table>
-    <button onclick="saveAttendance('${cid}')" ${students.length ? "" : "disabled"}>Ирц хадгалах</button>
-  </div>`;
+  const cid = selectedAttClass, students = studentsOf(cid);
+  const saved = db.attendance[cid]?.[selectedAttDate + "_" + selectedAttPeriod] || {};
+  const rows = students.map((s,i) => '<tr><td>' + (i+1) + '</td><td>' + esc(s.name) + '</td><td><select id="st_' + s.id + '">' +
+    '<option value="">Сонгох</option>' + STATUSES.map(([v,icon]) =>
+      '<option value="' + v + '"' + (saved[s.id]?.status === v ? " selected" : "") + '>' + icon + ' ' + v + '</option>'
+    ).join("") + '</select></td></tr>').join("");
+  return '<div class="panel"><h2>Ирц бүртгэх</h2><label>Анги</label><select onchange="changeAttClass(this.value)">' + options(classes,cid) +
+    '</select><label>Огноо</label><input type="date" value="' + selectedAttDate + '" onchange="changeAttDate(this.value)">' +
+    '<label>Хичээлийн цаг</label><select onchange="changeAttPeriod(this.value)">' + periodOptions(selectedAttPeriod) + '</select>' +
+    '<table><tr><th>№</th><th>Сурагч</th><th>Ирцийн төлөв</th></tr>' + (rows || '<tr><td colspan="3">Сурагч алга.</td></tr>') +
+    '</table><button onclick="saveAttendance(\'' + cid + '\')"' + (!students.length ? " disabled" : "") + '>Ирц хадгалах</button></div>';
 }
-
-window.saveAttendance = function(cid) {
-  const date = selectedAttDate;
-  const period = selectedAttPeriod;
-  const changes = {};
-  studentsOf(cid).forEach(s => {
+window.saveAttendance = classId => {
+  const payload = studentsOf(classId).map(s => {
     const status = $("st_" + s.id)?.value;
-    if (status) changes[s.id] = { status, teacherId: current.uid, teacherName: current.name };
-  });
-  if (!Object.keys(changes).length) return alert("Ирцийн төлөв сонгоно уу.");
-  run(() => update(ref(rtdb, `school/attendance/${cid}/${date}_${period}`), changes),
-    `${date} өдрийн ${period}-р цагийн ирц хадгалагдлаа.`);
+    return status ? {class_id:classId,student_id:s.id,attendance_date:selectedAttDate,period:Number(selectedAttPeriod),status,teacher_id:current.id,teacher_name:current.name || current.email} : null;
+  }).filter(Boolean);
+  if (!payload.length) return alert("Ирцийн төлөв сонгоно уу.");
+  run(() => supabase.from("attendance").upsert(payload,{onConflict:"student_id,attendance_date,period"}), "Ирц хадгалагдлаа.");
 };
-
-// ТАЙЛАН
 function recordsPage() {
-  const classes = current.role === "admin" ? classList() : myClasses();
-  return `<div class="panel">
-    <h2>${current.role === "admin" ? "Бүх ангийн ирцийн тайлан" : "Миний ангиудын ирц"}</h2>
-    <label>Огноо</label><input type="date" id="filterDate">
-    <label>Анги</label><select id="filterClass"><option value="">Бүх анги</option>${options(classes)}</select>
-    <label>Хичээлийн цаг</label><select id="filterPeriod"><option value="">Бүх цаг</option>${periodOptions("")}</select>
-    <button onclick="filterRecords()">Шүүх</button>
-    <div id="recordTable">${recordTable(allRecords())}</div>
-  </div>`;
+  const classes = myClasses();
+  return '<div class="panel"><h2>' + (current.role === "admin" ? "Бүх ангийн ирцийн тайлан" : "Миний ангиудын ирц") +
+    '</h2><label>Огноо</label><input type="date" id="filterDate"><label>Анги</label><select id="filterClass"><option value="">Бүх анги</option>' +
+    options(classes) + '</select><label>Хичээлийн цаг</label><select id="filterPeriod"><option value="">Бүх цаг</option>' +
+    periodOptions("") + '</select><button onclick="filterRecords()">Шүүх</button><div id="recordTable">' + recordTable(allRecords()) + '</div></div>';
 }
-
 function recordTable(records) {
-  const rows = records.sort((a, b) => b.date.localeCompare(a.date) || a.period - b.period).map(a => `
-    <tr>
-      <td>${esc(a.date)}</td>
-      <td>${esc(a.period)}-р цаг</td>
-      <td>${esc(className(a.classId))}</td>
-      <td>${esc(db.students[a.classId]?.[a.studentId]?.name || "Устсан сурагч")}</td>
-      <td>${esc(a.status)}</td>
-      <td>${esc(a.teacherName || "-")}</td>
-    </tr>`).join("");
-  return `<table>
-    <tr><th>Огноо</th><th>Цаг</th><th>Анги</th><th>Сурагч</th><th>Ирц</th><th>Багш</th></tr>
-    ${rows || "<tr><td colspan='6'>Бүртгэл олдсонгүй.</td></tr>"}
-  </table>`;
+  const rows = [...records].sort((a,b) => b.date.localeCompare(a.date) || a.period-b.period).map(r =>
+    '<tr><td>' + esc(r.date) + '</td><td>' + esc(r.period) + '-р цаг</td><td>' + esc(className(r.classId)) +
+    '</td><td>' + esc(db.students[r.classId]?.[r.studentId]?.name || "Устсан сурагч") + '</td><td>' +
+    esc(r.status) + '</td><td>' + esc(r.teacherName || "-") + '</td></tr>').join("");
+  return '<table><tr><th>Огноо</th><th>Цаг</th><th>Анги</th><th>Сурагч</th><th>Ирц</th><th>Багш</th></tr>' +
+    (rows || '<tr><td colspan="6">Бүртгэл олдсонгүй.</td></tr>') + '</table>';
 }
-
-window.filterRecords = function() {
-  const date = $("filterDate").value;
-  const cid = $("filterClass").value;
-  const period = $("filterPeriod").value;
-  $("recordTable").innerHTML = recordTable(allRecords().filter(a =>
-    (!date || a.date === date) && (!cid || a.classId === cid) && (!period || a.period === period)
+window.filterRecords = () => {
+  const date = $("filterDate").value, classId = $("filterClass").value, period = $("filterPeriod").value;
+  $("recordTable").innerHTML = recordTable(allRecords().filter(r =>
+    (!date || r.date === date) && (!classId || r.classId === classId) && (!period || String(r.period) === period)
   ));
 };
 
-// AI ТУСЛАХ (ШИНЭЧИЛСЭН)
-// ---------- Санах ой: тухайн өдрийн сүүлийн 10 асуулт, хариулт ----------
-let aiHistory = [];
-const aiGreeting = $("aiChatBox").innerHTML;
-const aiKey = uid => "aiHistory_" + uid;
-const aiToday = () => new Date().toLocaleDateString("en-CA");
-
-const aiQuestionHtml = q => `<div style="margin-top:8px;text-align:right"><strong>Та:</strong> ${esc(q)}</div>`;
-const aiAnswerHtml = a => `<strong>✨ AI:</strong> ${esc(a).replace(/\n/g, "<br>")}`;
-
-function loadAiHistory(uid) {
-  aiHistory = [];
-  try {
-    const saved = JSON.parse(localStorage.getItem(aiKey(uid)));
-    if (saved?.date === aiToday()) aiHistory = saved.items;
-  } catch (e) {
-    console.error(e);
-  }
-  $("aiChatBox").innerHTML = aiGreeting + aiHistory.map(h =>
-    aiQuestionHtml(h.q) + `<div style="margin-top:8px">${aiAnswerHtml(h.a)}</div>`
-  ).join("");
+const aiGreeting = '<div style="color:#64748b">Сайн байна уу! Би ирцийн өгөгдөлд тулгуурлан асуултад хариулж, ирц бүртгэх санал гаргана.</div>';
+const aiQuestionHtml = q => '<div style="margin-top:8px;text-align:right"><strong>Та:</strong> ' + esc(q) + '</div>';
+const aiAnswerHtml = a => '<strong>✨ AI:</strong> ' + esc(a).replace(/\n/g,"<br>");
+function renderAiHistory() {
+  $("aiChatBox").innerHTML = aiGreeting + aiHistory.map(x => aiQuestionHtml(x.q) + '<div style="margin-top:8px">' + aiAnswerHtml(x.a) + '</div>').join("");
 }
-
-function saveAiHistory(uid, q, a) {
-  aiHistory = [...aiHistory, { q, a }].slice(-10);
-  try {
-    localStorage.setItem(aiKey(uid), JSON.stringify({ date: aiToday(), items: aiHistory }));
-  } catch (e) {
-    console.error(e);
-  }
+function saveAiHistory(q,a) {
+  aiHistory = [...aiHistory,{q,a}].slice(-10);
+  try { localStorage.setItem("aiHistory_" + current.id,JSON.stringify({date:dateToday(),items:aiHistory})); } catch {}
 }
-
-window.clearAiHistory = function() {
+window.clearAiHistory = () => {
   if (!current || $("aiSendBtn").disabled) return;
   if (!confirm("AI-тай хийсэн яриаг устгах уу?")) return;
-  try {
-    localStorage.removeItem(aiKey(current.uid));
-  } catch (e) {
-    console.error(e);
-  }
-  aiHistory = [];
-  $("aiChatBox").innerHTML = aiGreeting;
+  aiHistory=[]; localStorage.removeItem("aiHistory_" + current.id); renderAiHistory();
 };
-
-// ---------- Хориотой асуултын лог ----------
-const AI_BLOCKED_WORDS = /\b(code|script|javascript|html|css|hack|password)\b|эх код|код өг|кодыг өг|нууц үг|хакер/i;
-
-async function logBlocked(question) {
-  try {
-    await set(push(ref(rtdb, "school/aiLogs")), {
-      uid: current.uid,
-      email: auth.currentUser.email,
-      name: current.name || "-",
-      text: question.slice(0, 500),
-      time: Date.now()
-    });
-  } catch (e) {
-    console.error("AI log:", e);
-  }
-}
-
-// ---------- Gemini: заавал JSON хэлбэрээр хариулуулах (structured output) ----------
-const AI_STATUS_LIST = STATUSES.map(([v]) => v);
-
-const aiSchema = Schema.object({
-  properties: {
-    type: Schema.enumString({ enum: ["reply", "action", "blocked"] }),
-    reply: Schema.string(),
-    action: Schema.object({
-      properties: {
-        class: Schema.string(),
-        date: Schema.string(),
-        period: Schema.integer(),
-        entries: Schema.array({
-          items: Schema.object({
-            properties: {
-              student: Schema.string(),
-              status: Schema.enumString({ enum: AI_STATUS_LIST })
-            }
-          })
-        }),
-        rest: Schema.enumString({ enum: AI_STATUS_LIST })
-      },
-      optionalProperties: ["rest"]
-    })
-  },
-  optionalProperties: ["reply", "action"]
-});
-
-const AI_BASE_RULES = `Чи бол "Сурагчдын ирцийн систем"-ийн ухаалаг туслах. Үргэлж Кирилл монгол хэлээр, товч, тодорхой хариулна.
-
-ХЭЛ: Хэрэглэгч монгол хэлээр латин үсгээр бичиж болно (жишээ: "Ajv-25 buh odriin irts" = "АЖВ-25 бүх өдрийн ирц", "tasalsan" = "тасалсан", "ugui" = "үгүй"). Ийм бичлэгийг чөлөөтэй ойлго. Ангийн нэр, сурагчийн нэрийг латин, кирилл аль нь ч байсан roster-ийн нэртэй тааруул.
-
-ЗАН ЧАНАР:
-- Сайн уу гэж мэндлэх шаардлагагүй. Яриа үргэлжилж байгаа бол мэндлэхгүй, шууд хариул.
-- Асуултын утгыг эхлээд зөв ол. "ирц", "ирцийг үзүүл", "бүх өдрийн ирц", "хэн тасалсан", "хувь" гэх мэт нь ХАРАХ/ТАЙЛАН асуулт. Энэ үед type="reply" болгож, өгөгдсөн data-аас шууд хариул. Ингэхдээ бүртгэх гэж бүү ойлго, "ямар төлөвөөр бүртгэх вэ" гэж бүү асуу.
-- Ирц БҮРТГЭХ хүсэлт гэдэг нь хэрэглэгч тодорхой төлөв хэлсэн үед (жишээ: "Болд тасалсан", "бүгдийг ирсэн болго", "Дорж өвчтэй") л болно.
-- Нэг л зүйл тодорхойгүй бол ганцхан богино асуулт асуу. Таах боломжтой зүйлийг (өнөөдөр, сүүлийн цаг, нэг л анги байгаа г.м) асуулгүй өөрөө шийд.
-- Багшид нэг л анги байвал ангийг нь асуухгүй.
-
-ӨГӨГДӨЛ:
-- roster: анги бүрийн сурагчид.
-- stats: сурагч болон ангийн нийт ирцийн хувь, төлөв бүрийн тоо, сүүлийн 7 хоногийн тасалалт.
-- daily: анги бүрийн өдөр, цаг бүрийн төлөвийн тоо, тасалсан болон өвчтэй сурагчдын нэр (сүүлийн 30 өдөр).
-- Тоо, нэрийг зөвхөн энэ өгөгдлөөс ав. Өгөгдөлд байхгүй бол "бүртгэл олдсонгүй" гэж хэл, бүү зохио.
-- "Бүх өдрийн ирц" гэвэл daily-аас өдөр бүрээр нь жагсааж, төгсгөлд нь нийт ирцийн хувийг хэл. Жагсаалтыг мөр мөрөөр, \n-ээр тусгаарла.
-
-БҮРТГЭХ САНАЛ: Чи зөвхөн санал бэлддэг. "Хадгалах" товчийг хэрэглэгч дарж байж хадгалагдах тул хэзээ ч "хадгаллаа" гэж хэлэхгүй. Өгөгдлийг устгах, нэмэх боломжгүй.
-
-ХАРИУЛТЫН ХЭЛБЭР (JSON):
-- Ердийн хариулт: type="reply", reply="текст".
-- Бүртгэх санал: type="action", action={class, date (YYYY-MM-DD), period (1-6), entries:[{student, status}], rest}.
-  status нь зөвхөн: Ирсэн, Чөлөөтэй, Тасалсан, Өвчтэй.
-  class, student-ийг roster-т байгаагаар нь яг бич.
-  Огноо хэлээгүй бол today. Цаг хэлээгүй бол period=1 гэж таамаглахгүй, цагийг асуу.
-  "Бусад нь ..." эсвэл "бүгд ..." гэвэл тэр төлөвийг rest-д бич, үгүй бол rest-ийг оруулахгүй.`;
-
-const AI_TEACHER_RULES = `Хэрэглэгч багш. Зөвхөн өгөгдсөн мэдээлэлд үндэслэн ирцийн асуултад хариулна. Системийн код чамд байхгүй. Код, нууц үг, хакердах, системийн дотоод бүтцийн талаар асуувал type="blocked" гэж хариул. Ирцээс өөр сэдвээр асуувал type="reply" гээд чадахгүй гэдгээ товч хэл.`;
-
-const AI_ADMIN_RULES = `Хэрэглэгч админ. Ямар ч сэдвээр асууж болно: ерөнхий мэдлэг, зөвлөгөө, текст бичих, код гэх мэт. Ирцийн асуултад өгөгдсөн мэдээлэлд үндэслэн хариул. Эцэг эхэд илгээх мэдэгдлийн ноорог гуйвал эелдэг, товч бичиж өг.`;
-
-const aiModels = {};
-function aiModelFor(isAdmin) {
-  const key = isAdmin ? "admin" : "teacher";
-  if (!aiModels[key]) {
-    aiModels[key] = getGenerativeModel(ai, {
-      model: "gemini-3.5-flash-lite",
-      systemInstruction: AI_BASE_RULES + "\n" + (isAdmin ? AI_ADMIN_RULES : AI_TEACHER_RULES),
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: aiSchema,
-        temperature: 0.2
-      }
-    });
-  }
-  return aiModels[key];
-}
-
-// ---------- Урьдчилан тооцсон статистик ----------
-const aiClasses = () => current.role === "admin" ? classList() : myClasses();
-
-function buildStats() {
-  const classIds = new Set(aiClasses().map(c => c.id));
-  const weekAgo = new Date(Date.now() - 7 * 86400000).toLocaleDateString("en-CA");
-  const perStudent = {};
-
-  allRecords().filter(r => classIds.has(r.classId)).forEach(r => {
-    const key = r.classId + "|" + r.studentId;
-    const s = perStudent[key] ||= {
-      class: className(r.classId),
-      student: db.students[r.classId]?.[r.studentId]?.name || "Устсан сурагч",
-      total: 0, "Ирсэн": 0, "Чөлөөтэй": 0, "Тасалсан": 0, "Өвчтэй": 0, absentLast7Days: 0
-    };
-    s.total++;
-    if (s[r.status] !== undefined) s[r.status]++;
-    if (r.status === "Тасалсан" && r.date >= weekAgo) s.absentLast7Days++;
-  });
-
-  const students = Object.values(perStudent).map(s => ({
-    ...s,
-    attendancePercent: s.total ? Math.round(s["Ирсэн"] / s.total * 100) : null
-  }));
-
-  const byClass = {};
-  students.forEach(s => {
-    const c = byClass[s.class] ||= { total: 0, present: 0 };
-    c.total += s.total;
-    c.present += s["Ирсэн"];
-  });
-  const classStats = Object.entries(byClass).map(([name, c]) => ({
-    class: name,
-    attendancePercent: c.total ? Math.round(c.present / c.total * 100) : null
-  }));
-
-  return { students, classStats };
-}
-
-// Анги, өдөр, цаг тус бүрийн товч дүн (сүүлийн 30 өдөр)
-function buildDaily() {
-  const since = new Date(Date.now() - 30 * 86400000).toLocaleDateString("en-CA");
-  const slots = {};
-  allRecords().filter(r => r.date >= since && aiClasses().some(c => c.id === r.classId)).forEach(r => {
-    const key = `${r.classId}|${r.date}|${r.period}`;
-    const s = slots[key] ||= {
-      class: className(r.classId), date: r.date, period: Number(r.period),
-      "Ирсэн": 0, "Чөлөөтэй": 0, "Тасалсан": 0, "Өвчтэй": 0, absent: [], sick: []
-    };
-    if (s[r.status] !== undefined) s[r.status]++;
-    const name = db.students[r.classId]?.[r.studentId]?.name || "Устсан сурагч";
-    if (r.status === "Тасалсан") s.absent.push(name);
-    if (r.status === "Өвчтэй") s.sick.push(name);
-  });
-  return Object.values(slots)
-    .sort((a, b) => b.date.localeCompare(a.date) || a.period - b.period)
-    .slice(0, 150);
-}
-
-function buildSummary() {
-  return {
-    today: aiToday(),
-    userRole: current.role,
-    roster: aiClasses().map(c => ({ class: c.name, students: studentsOf(c.id).map(x => x.name) })),
-    stats: buildStats(),
-    daily: buildDaily(),
-    recentRecords: allRecords()
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .slice(0, 50)
-      .map(r => ({
-        date: r.date,
-        period: r.period,
-        class: className(r.classId),
-        student: db.students[r.classId]?.[r.studentId]?.name || "Тодорхойгүй",
-        status: r.status
-      }))
-  };
-}
-
-// ---------- AI-ААР ИРЦ БҮРТГЭХ: AI санал болгоно, хэрэглэгч баталгаажуулж байж хадгална ----------
-// Латин, кирилл аль ч хэлбэрээр бичсэн нэрийг тааруулах (Ajv-25 = АЖВ-25)
-const CYR_TO_LAT = {
-  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "i",
-  к: "k", л: "l", м: "m", н: "n", о: "u", ө: "u", п: "p", р: "r", с: "s", т: "t", у: "u",
-  ү: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sh", ъ: "", ы: "i", ь: "", э: "e",
-  ю: "yu", я: "ya"
-};
-function skeleton(s) {
-  return String(s ?? "").toLowerCase()
-    .replace(/анги|angi/g, "")
-    .replace(/[^\p{L}\p{N}]/gu, "")
-    .replace(/[а-яёөү]/g, ch => CYR_TO_LAT[ch] ?? ch)
-    .replace(/zh/g, "j").replace(/kh/g, "h").replace(/x/g, "h").replace(/o/g, "u")
-    .replace(/(.)\1+/g, "$1");
-}
-
-function parseAiAction(data) {
-  if (!data || typeof data !== "object") return { error: "Ойлгосонгүй. Дахин тодорхой бичнэ үү." };
-  const same = (a, b) => skeleton(a) === skeleton(b);
-  const valid = status => STATUSES.some(([v]) => v === status);
-  const cls = aiClasses().find(c => same(c.name, data.class));
-  if (!cls) return { error: "Анги олдсонгүй эсвэл танд эрх алга." };
-  const date = String(data.date);
-  const period = Number(data.period);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || ![1, 2, 3, 4, 5, 6].includes(period)) {
-    return { error: "Огноо эсвэл хичээлийн цаг буруу байна." };
-  }
+function showAiProposal(box,proposal,uid,question) {
+  const cls = classList().find(c => c.id === proposal.class_id);
+  if (!cls || !myClasses().some(c => c.id === cls.id)) { box.textContent="Санал болгосон анги таны эрхэд байхгүй."; return; }
   const students = studentsOf(cls.id);
-  const picked = {};
-  for (const e of Array.isArray(data.entries) ? data.entries : []) {
-    const found = students.filter(x => same(x.name, e.student));
-    if (found.length !== 1) {
-      return { error: `"${e.student}" нэртэй сурагч ${found.length ? "хэд хэд байна. Гараар бүртгэнэ үү." : "олдсонгүй."}` };
-    }
-    if (!valid(e.status)) return { error: "Ирцийн төлөв буруу байна." };
-    picked[found[0].id] = e.status;
-  }
-  if (valid(data.rest)) students.forEach(x => { picked[x.id] ||= data.rest; });
-  if (!Object.keys(picked).length) return { error: "Бүртгэх сурагч алга." };
-  return { cid: cls.id, className: cls.name, date, period, students, picked };
-}
-
-function showAiAction(box, data, uid, question) {
-  const a = parseAiAction(data);
-  if (a.error) {
-    box.textContent = a.error;
-    return;
-  }
-  const saved = db.attendance[a.cid]?.[`${a.date}_${a.period}`] || {};
-  const lines = a.students.filter(x => a.picked[x.id]).map(x => {
-    const old = saved[x.id]?.status;
-    return `<div>${esc(x.name)}: <strong>${esc(a.picked[x.id])}</strong>${old && old !== a.picked[x.id] ? ` (өмнө: ${esc(old)})` : ""}</div>`;
+  const picked = (proposal.entries || []).filter(x => students.some(s => s.id === x.student_id) &&
+    STATUSES.some(([status]) => status === x.status));
+  if (!picked.length || picked.length !== (proposal.entries || []).length) { box.textContent="AI-ийн саналын сурагч эсвэл төлөв баталгаажаагүй байна."; return; }
+  const lines = picked.map(x => {
+    const s = students.find(y => y.id === x.student_id);
+    return '<div>' + esc(s.name) + ': <strong>' + esc(x.status) + '</strong></div>';
   }).join("");
-  box.innerHTML = `<strong>✨ ${esc(a.className)} · ${esc(a.date)} · ${a.period}-р цаг</strong>${lines}
-    <button type="button" class="smallbtn">Хадгалах</button>
-    <button type="button" class="smallbtn secondary">Болих</button>`;
-  const [ok, cancel] = box.querySelectorAll("button");
-  cancel.onclick = () => { box.textContent = "Цуцаллаа."; };
-  ok.onclick = async () => {
-    if (current?.uid !== uid) return;
-    ok.disabled = cancel.disabled = true;
-    const changes = {};
-    Object.entries(a.picked).forEach(([sid, status]) => {
-      changes[sid] = { status, teacherId: current.uid, teacherName: current.name };
-    });
+  box.innerHTML = '<strong>✨ ' + esc(cls.name) + ' · ' + esc(proposal.date) + ' · ' + esc(proposal.period) + '-р цаг</strong>' +
+    lines + '<p class="muted">Энэ бол AI-ийн санал. Багш шалгаж байж хадгална.</p>' +
+    '<button type="button" class="smallbtn">Баталгаажуулж хадгалах</button> <button type="button" class="smallbtn secondary">Болих</button>';
+  const [save,cancel] = box.querySelectorAll("button");
+  cancel.onclick = () => { box.textContent="Саналыг цуцаллаа."; };
+  save.onclick = async () => {
+    if (current?.id !== uid) return;
+    save.disabled=cancel.disabled=true;
+    const payload = picked.map(x => ({
+      class_id:cls.id, student_id:x.student_id, attendance_date:proposal.date,
+      period:Number(proposal.period), status:x.status, teacher_id:current.id, teacher_name:current.name || current.email
+    }));
     try {
-      await update(ref(rtdb, `school/attendance/${a.cid}/${a.date}_${a.period}`), changes);
-      const done = `${a.className}, ${a.date}, ${a.period}-р цагийн ирц хадгалагдлаа (${Object.keys(changes).length} сурагч).`;
-      box.textContent = "✅ " + done;
-      saveAiHistory(uid, question, done);
-    } catch (e) {
-      alert("Алдаа гарлаа: " + e.message);
-      ok.disabled = cancel.disabled = false;
+      const {error} = await supabase.from("attendance").upsert(payload,{onConflict:"student_id,attendance_date,period"});
+      if (error) throw error;
+      await loadData();
+      const message = cls.name + " · " + proposal.date + " · " + proposal.period + "-р цагийн " + payload.length + " ирц хадгалагдлаа.";
+      box.textContent = "✅ " + message;
+      saveAiHistory(question,message);
+    } catch(error) {
+      alert("Хадгалж чадсангүй: " + error.message);
+      save.disabled=cancel.disabled=false;
     }
   };
 }
-
-// ---------- AI-гүйгээр шууд хариулах: "<анги> бүх өдрийн ирц" төрлийн асуулт ----------
-// Ангийн нэр байгаа, ирц бүртгэх үг (тасалсан, ирсэн...) байхгүй бол өгөгдлөөс шууд харуулна.
-const AI_RECORD_WORDS = /tasals|irsen|chulut|uvcht|burtg|bulg|tavi|zas|hadgal/;
-
-function localReport(question) {
-  const q = skeleton(question);
-  if (AI_RECORD_WORDS.test(q)) return null;
-  if (!/irts|ирц/.test(question.toLowerCase()) && !/irts/.test(q)) return null;
-  const classes = aiClasses().filter(c => skeleton(c.name) && q.includes(skeleton(c.name)));
-  if (!classes.length) return null;
-
-  const daily = buildDaily();
-  return classes.map(c => {
-    const slots = daily.filter(d => d.class === c.name);
-    if (!slots.length) return `<strong>${esc(c.name)}</strong>: ирцийн бүртгэл олдсонгүй.`;
-    let present = 0, total = 0;
-    const lines = slots.map(d => {
-      const n = d["Ирсэн"] + d["Чөлөөтэй"] + d["Тасалсан"] + d["Өвчтэй"];
-      present += d["Ирсэн"];
-      total += n;
-      const who = [
-        d.absent.length ? `Тасалсан: ${d.absent.join(", ")}` : "",
-        d.sick.length ? `Өвчтэй: ${d.sick.join(", ")}` : ""
-      ].filter(Boolean).join(" · ");
-      return `<div style="margin-top:6px">${esc(d.date)} · ${d.period}-р цаг: 🟢 ${d["Ирсэн"]} 🔵 ${d["Чөлөөтэй"]} 🔴 ${d["Тасалсан"]} 🟡 ${d["Өвчтэй"]}${who ? `<br><small>${esc(who)}</small>` : ""}</div>`;
-    }).join("");
-    const pct = total ? Math.round(present / total * 100) : 0;
-    return `<strong>✨ ${esc(c.name)} · сүүлийн 30 өдрийн ирц</strong>${lines}<div style="margin-top:8px"><strong>Нийт ирцийн хувь: ${pct}%</strong></div>`;
-  }).join("<hr>");
-}
-
-// ---------- Мессеж илгээх ----------
-window.sendAiMessage = async function() {
-  const input = $("aiInput");
-  const btn = $("aiSendBtn");
-  const chatBox = $("aiChatBox");
-  const question = input.value.trim();
+window.sendAiMessage = async () => {
+  const input=$("aiInput"), button=$("aiSendBtn"), box=$("aiChatBox"), question=input.value.trim();
   if (!question || !current) return;
-
-  const uid = current.uid;
-  const isAdmin = current.role === "admin";
-  chatBox.insertAdjacentHTML("beforeend", aiQuestionHtml(question));
-  input.value = "";
-  input.disabled = btn.disabled = true;
-
-  const answer = document.createElement("div");
-  answer.style.marginTop = "8px";
-  answer.textContent = "AI бодож байна...";
-  chatBox.appendChild(answer);
-
-  const blocked = async () => {
-    answer.textContent = "Уучлаарай, энэ боломжгүй.";
-    await logBlocked(question);
-  };
-
+  const uid=current.id;
+  box.insertAdjacentHTML("beforeend",aiQuestionHtml(question));
+  input.value=""; input.disabled=button.disabled=true;
+  const answer=document.createElement("div");
+  answer.style.marginTop="8px"; answer.textContent="AI бодож байна...";
+  box.appendChild(answer);
   try {
-    if (!isAdmin && AI_BLOCKED_WORDS.test(question)) {
-      await blocked();
-      return;
+    const {data,error}=await supabase.functions.invoke("attendance-ai",{body:{question,history:aiHistory}});
+    if(error) throw error;
+    if(current?.id!==uid) return;
+    if(data?.type==="proposal" && data.proposal) {
+      showAiProposal(answer,data.proposal,uid,question);
+    } else {
+      const reply=data?.reply || "Хариулт олдсонгүй.";
+      answer.innerHTML=aiAnswerHtml(reply);
+      saveAiHistory(question,reply);
     }
-
-    const local = localReport(question);
-    if (local) {
-      answer.innerHTML = local;
-      return;
-    }
-
-    const prompt = `Системийн мэдээлэл (JSON): ${JSON.stringify(buildSummary())}
-Өнөөдрийн өмнөх яриа (JSON): ${JSON.stringify(aiHistory)}
-Асуулт: ${question}`;
-
-    const result = await aiModelFor(isAdmin).generateContent(prompt);
-    if (current?.uid !== uid) return;
-
-    let data;
-    try {
-      data = JSON.parse(result.response.text());
-    } catch (e) {
-      answer.textContent = "AI-н хариуг ойлгосонгүй. Дахин оролдоно уу.";
-      return;
-    }
-
-    if (data.type === "blocked" && !isAdmin) {
-      await blocked();
-      return;
-    }
-    if (data.type === "action" && data.action) {
-      showAiAction(answer, data.action, uid, question);
-      return;
-    }
-    const text = data.reply || "Хариулт олдсонгүй.";
-    answer.innerHTML = aiAnswerHtml(text);
-    saveAiHistory(uid, question, text);
-  } catch (err) {
-    console.error("AI Error:", err);
-    answer.textContent = "Алдаа гарлаа: " + err.message;
-    answer.style.color = "red";
+  } catch(error) {
+    answer.textContent="AI үйлчилгээ түр боломжгүй байна. Тохиргоо болон интернетээ шалгана уу.";
+    console.error("AI:",error);
   } finally {
-    input.disabled = btn.disabled = false;
-    input.focus();
-    chatBox.scrollTop = chatBox.scrollHeight;
+    input.disabled=button.disabled=false; input.focus(); box.scrollTop=box.scrollHeight;
   }
 };
 
-
-// ДУУГААР БИЧИХ: яриаг текст болгоно, хэрэглэгч шалгаад "Илгээх" дарна
 (function setupVoice() {
-  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Speech) return; // хөтөч дэмжихгүй бол товч гаргахгүй
-  const input = $("aiInput");
-  const send = $("aiSendBtn");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "secondary";
-  btn.style.margin = "0";
-  const idle = "🎤 Дуугаар хэлэх";
-  btn.textContent = idle;
-  send.before(btn);
-
-  let rec = null;
-  btn.onclick = () => {
-    if (rec) return rec.stop();
-    if (input.disabled) return;
-    rec = new Speech();
-    rec.lang = "mn-MN";
-    rec.interimResults = true;
-    const before = input.value ? input.value + " " : "";
-    rec.onresult = e => {
-      input.value = before + [...e.results].map(r => r[0].transcript).join(" ");
-    };
-    rec.onerror = e => {
-      const messages = {
-        "not-allowed": "Микрофоны зөвшөөрөл өгнө үү.",
-        "language-not-supported": "Энэ төхөөрөмж монгол яриа танихгүй байна.",
-        "no-speech": "Яриа сонсогдсонгүй. Дахин оролдоно уу.",
-        network: "Интернэт холболтоо шалгана уу."
-      };
-      if (messages[e.error]) alert(messages[e.error]);
-    };
-    rec.onend = () => { rec = null; btn.textContent = idle; };
-    btn.textContent = "⏹ Сонсож байна... (дарж зогсооно)";
-    rec.start();
+  const Speech=window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!Speech) return;
+  const input=$("aiInput"), send=$("aiSendBtn"), button=document.createElement("button");
+  button.type="button"; button.className="secondary"; button.style.margin="0";
+  const idle="🎤 Дуугаар хэлэх"; button.textContent=idle; send.before(button);
+  let recognition=null;
+  button.onclick=()=>{
+    if(recognition){recognition.stop();return;}
+    if(input.disabled)return;
+    recognition=new Speech(); recognition.lang="mn-MN"; recognition.interimResults=true;
+    const before=input.value ? input.value+" " : "";
+    recognition.onresult=e=>{input.value=before+[...e.results].map(x=>x[0].transcript).join(" ");};
+    recognition.onerror=e=>{if(e.error==="not-allowed")alert("Микрофоны зөвшөөрөл өгнө үү.");};
+    recognition.onend=()=>{recognition=null;button.textContent=idle;};
+    button.textContent="⏹ Сонсож байна..."; recognition.start();
   };
-  // Илгээх эсвэл гарах үед бичлэгийг зогсооно
-  send.addEventListener("click", () => rec?.abort());
-  onAuthStateChanged(auth, user => { if (!user) rec?.abort(); });
+  send.addEventListener("click",()=>recognition?.abort());
+})();
+
+supabase.auth.onAuthStateChange((_event,session) => {
+  queueMicrotask(() => loadCurrentUser(session));
+});
+(async function init() {
+  const {data:{session}}=await supabase.auth.getSession();
+  await loadCurrentUser(session);
 })();
