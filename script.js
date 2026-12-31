@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.110.5";
 const SUPABASE_URL = "https://bmhieuuohlleemgnqrdn.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_N5OgUuMquFUU9BriUPwonA_dvfMnU6n";
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
 });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
@@ -193,10 +193,7 @@ async function loadCurrentUser(session) {
       '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
       '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
     aiHistory = [];
-    try {
-      const saved = JSON.parse(localStorage.getItem("aiHistory_" + current.id) || "null");
-      if (saved?.date === dateToday() && Array.isArray(saved.items)) aiHistory = saved.items.slice(-10);
-    } catch {}
+    try { localStorage.removeItem("aiHistory_" + current.id); } catch {}
     renderAiHistory();
     buildTabs();
     subscribeRealtime();
@@ -225,7 +222,7 @@ window.login = async function() {
     button.disabled = false;
   }
 };
-window.logout = async () => { stopRealtime(); await supabase.auth.signOut(); };
+window.logout = async () => { stopRealtime(); if (current?.id) { try { localStorage.removeItem("aiHistory_" + current.id); } catch {} } await supabase.auth.signOut(); };
 window.register = async function() {
   const name = $("regName").value.trim();
   const email = $("regEmail").value.trim();
@@ -454,12 +451,12 @@ function renderAiHistory() {
 }
 function saveAiHistory(q,a) {
   aiHistory = [...aiHistory,{q,a}].slice(-10);
-  try { localStorage.setItem("aiHistory_" + current.id,JSON.stringify({date:dateToday(),items:aiHistory})); } catch {}
+  // AI яриаг браузерт хадгалахгүй: зөвхөн одоогийн нэвтрэлтийн үед санана.
 }
 window.clearAiHistory = () => {
   if (!current || $("aiSendBtn").disabled) return;
   if (!confirm("AI-тай хийсэн яриаг устгах уу?")) return;
-  aiHistory=[]; localStorage.removeItem("aiHistory_" + current.id); renderAiHistory();
+  aiHistory=[]; try { localStorage.removeItem("aiHistory_" + current.id); } catch {} renderAiHistory();
 };
 function showAiProposal(box,proposal,uid,question) {
   const cls = classList().find(c => c.id === proposal.class_id);
