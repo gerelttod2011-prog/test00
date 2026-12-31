@@ -340,10 +340,59 @@ function teachersPage() {
       classList().map(c => '<option value="' + c.id + '"' + (assigned.includes(c.id) ? " selected" : "") + '>' + esc(c.name) + '</option>').join("") +
       '</select><button class="smallbtn" onclick="assignTeacher(\'' + t.id + '\',this.previousElementSibling)">Хадгалах</button></td><td><button class="danger smallbtn" onclick="deactivateTeacher(\'' + t.id + '\')">Эрх хаах</button> <button class="danger smallbtn" onclick="deleteTeacher(\'' + t.id + '\')">Бүр мөсөн устгах</button> </td></tr>';
   }).join("");
-  return '<div class="panel"><h2>Багшийн эрх</h2><p>Шинэ багш бүртгүүлэх хүсэлтээ нэвтрэх хэсгийн “Бүртгэл үүсгэх” цэсээр илгээнэ.</p><p class="muted">“Эрх хаах” нь бүртгэлийг хадгална. “Бүр мөсөн устгах” нь багшийн нэвтрэх бүртгэл, ангийн оноолт болон хэрэглэгчийн логийг устгах боловч өмнөх ирцийн түүх, багшийн нэрийг хадгална.</p>' +
+  return '<div class="panel"><h2>➕ Админаас багш бүртгэх</h2>' +
+    '<p class="muted">Админ багшийн email, түр нууц үгийг оруулж бүртгэлийг шууд үүсгэнэ. Баталгаажуулах имэйл илгээхгүй. Анги сонгох нь сонголттой.</p>' +
+    '<form onsubmit="event.preventDefault(); createTeacher();">' +
+    '<label for="newTeacherName">Багшийн овог нэр</label><input id="newTeacherName" maxlength="80" placeholder="Овог нэр" required>' +
+    '<label for="newTeacherEmail">Email</label><input id="newTeacherEmail" type="email" maxlength="254" placeholder="teacher@example.com" required>' +
+    '<label for="newTeacherPassword">Түр нууц үг (8-аас доошгүй тэмдэгт)</label><input id="newTeacherPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>' +
+    '<label for="newTeacherClasses">Хариуцах анги (олон сонгож болно)</label><select id="newTeacherClasses" multiple size="4">' +
+    classList().map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join("") +
+    '</select><button id="createTeacherBtn" type="submit">Багшийн бүртгэл үүсгэх</button><p id="createTeacherMsg" role="status"></p></form></div>' +
+    '<div class="panel"><h2>Багшийн эрх</h2><p class="muted">“Эрх хаах” нь бүртгэлийг хадгална. “Бүр мөсөн устгах” нь багшийн нэвтрэх бүртгэл, ангийн оноолт болон хэрэглэгчийн логийг устгах боловч өмнөх ирцийн түүх, багшийн нэрийг хадгална.</p>' +
     '<table><tr><th>Нэр</th><th>Email</th><th>Хариуцах анги</th><th>Эрх</th></tr>' +
     (rows || '<tr><td colspan="4">Багш алга.</td></tr>') + '</table></div>';
 }
+window.createTeacher = async () => {
+  if (current?.role !== "admin") return alert("Зөвхөн админ багш бүртгэнэ.");
+  const name = $("newTeacherName")?.value.trim() || "";
+  const email = $("newTeacherEmail")?.value.trim() || "";
+  const password = $("newTeacherPassword")?.value || "";
+  const classIds = $("newTeacherClasses") ? selectedIds($("newTeacherClasses")) : [];
+  const msg = $("createTeacherMsg"), button = $("createTeacherBtn");
+  if (name.length < 2 || !email || password.length < 8) {
+    if (msg) msg.textContent = "Нэр, зөв email, 8-аас доошгүй тэмдэгттэй түр нууц үг оруулна уу.";
+    return;
+  }
+  button.disabled = true;
+  msg.textContent = "Багшийн бүртгэл үүсгэж байна...";
+  try {
+    const { data, error } = await supabase.functions.invoke("create-teacher", {
+      body: { full_name:name, email, password, class_ids:classIds }
+    });
+    if (error) {
+      let detail = error.message || "Хүсэлт амжилтгүй.";
+      try {
+        const response = error.context;
+        if (response && typeof response.clone === "function") {
+          const payload = await response.clone().json();
+          detail = payload?.error || payload?.message || detail;
+        }
+      } catch {}
+      throw new Error(detail);
+    }
+    if (!data?.success) throw new Error(data?.error || "Бүртгэл үүссэн нь баталгаажаагүй.");
+    $("newTeacherName").value = "";
+    $("newTeacherEmail").value = "";
+    $("newTeacherPassword").value = "";
+    await loadData();
+    flash("Багшийн бүртгэл үүслээ. Нэвтрэх мэдээллийг багшид аюулгүй дамжуулна уу.");
+  } catch (error) {
+    msg.textContent = "Бүртгэл үүссэнгүй: " + (error.message || "Дахин оролдоно уу.");
+  } finally {
+    if (button) button.disabled = false;
+  }
+};
 window.assignTeacher = async (teacherId,select) => {
   const ids = selectedIds(select);
   try {
