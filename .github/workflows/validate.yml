@@ -1,7 +1,7 @@
-name: Validate frontend
+name: Validate frontend and migrations
 on:
   push:
-    branches: ["main", "migration/supabase-cutover"]
+    branches: ["main", "migration/supabase-cutover", "audit/security-hardening-2027-01"]
   pull_request:
     branches: ["main"]
 jobs:
@@ -14,3 +14,13 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --input-type=module --check < script.js
+      - name: Ensure Firebase SDK is absent from frontend
+        run: |
+          if grep -Eiq 'firebase(app|database|auth|initializeApp|io)' index.html script.js; then
+            echo "Firebase SDK reference found in frontend files"
+            exit 1
+          fi
+      - name: Check security migration is present
+        run: |
+          test -f supabase/migrations/20270101010000_security_and_attendance_integrity.sql
+          grep -q 'attendance_class_student_fkey' supabase/migrations/20270101010000_security_and_attendance_integrity.sql
