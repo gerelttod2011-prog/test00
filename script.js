@@ -246,8 +246,19 @@ window.register = async function() {
     $("regMsg").textContent = "Бүртгэлийн хүсэлт үүслээ. Email-ээ баталгаажуулаад админы зөвшөөрлийг хүлээнэ үү.";
     $("regName").value = $("regEmail").value = $("regPass").value = "";
   } catch (error) {
-    $("regMsg").textContent = "Бүртгэл үүссэнгүй. Мэдээллээ шалгаад дахин оролдоно уу.";
-    console.error(error);
+    const detail = String(error?.message || "").toLowerCase();
+    let message = "Бүртгэл үүссэнгүй. " + (error?.message || "Дахин оролдоно уу.");
+    if (detail.includes("rate limit") || detail.includes("email_send_rate")) {
+      message = "Баталгаажуулах имэйл илгээх хязгаарт хүрсэн байна. Түр хүлээгээд дахин оролдоно уу. Олон дахин дарах хэрэггүй.";
+    } else if (detail.includes("already registered") || detail.includes("user already exists")) {
+      message = "Энэ email хаягаар бүртгэл аль хэдийн үүссэн байна. Нэвтрэх хэсгээр оролдоно уу.";
+    } else if (detail.includes("password") && (detail.includes("weak") || detail.includes("length"))) {
+      message = "Нууц үг шаардлага хангахгүй байна. Илүү найдвартай нууц үг оруулна уу.";
+    } else if (detail.includes("invalid") && detail.includes("email")) {
+      message = "Email хаягийн бичвэр буруу байна. Шалгаад дахин оролдоно уу.";
+    }
+    $("regMsg").textContent = message;
+    console.error("Багшийн бүртгэлийн алдаа:", error);
   } finally {
     $("regBtn").disabled = false;
   }
