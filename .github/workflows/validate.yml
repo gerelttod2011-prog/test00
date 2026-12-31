@@ -30,6 +30,7 @@ jobs:
         run: |
           grep -q 'id="aiDataConsent"' index.html
           grep -q 'aiDataConsent.*checked' script.js
+          grep -q 'password.length >= 12' script.js
           grep -q 'body?.dataConsent !== true' supabase/functions/attendance-ai/index.ts
           grep -q 'roster.length < 5' supabase/functions/attendance-ai/index.ts
           grep -q 'studentCount: roster.length' supabase/functions/attendance-ai/index.ts
