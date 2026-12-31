@@ -10,14 +10,27 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: corsHeaders });
 
+function readKey(variable: string, legacy: string) {
+  const raw = Deno.env.get(variable);
+  if (raw) {
+    try {
+      const keys = JSON.parse(raw);
+      if (typeof keys?.default === "string" && keys.default) return keys.default;
+    } catch {
+      console.error(variable + " is not valid JSON");
+    }
+  }
+  return Deno.env.get(legacy) || "";
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
   try {
     const url = Deno.env.get("SUPABASE_URL");
-    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const anonKey = readKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_PUBLISHABLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY") || "";
+    const serviceKey = readKey("SUPABASE_SECRET_KEYS", "SUPABASE_SECRET_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
     if (!url || !anonKey || !serviceKey) {
       console.error("delete-teacher: required Supabase environment is missing");
       return json({ error: "Серверийн тохиргоо дутуу байна." }, 503);
