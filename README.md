@@ -49,7 +49,7 @@ Supabase Data API-ийн default мөрийн хязгаарт найдахгү�
 
 Supabase Dashboard → Edge Functions → Secrets хэсэгт `GEMINI_API_KEY` нэртэй secret хадгална. Gemini түлхүүрийг GitHub, frontend JavaScript, чат болон олон нийтэд нээлттэй газар оруулахгүй.
 
-Edge Function-уудын орчинд Supabase-ийн `SUPABASE_URL`, `SUPABASE_ANON_KEY` (эсвэл `SUPABASE_PUBLISHABLE_KEY`), `SUPABASE_SERVICE_ROLE_KEY` тохирсон байх ёстой. Эдгээрийн service role болон secret түлхүүрийг browser кодод хэзээ ч байрлуулахгүй. Edge Function JWT шалгалтыг унтрааж болохгүй.
+Edge Function-ууд modern key тохиргоог түрүүлж уншина: `SUPABASE_PUBLISHABLE_KEYS` болон `SUPABASE_SECRET_KEYS` JSON объектын `default` түлхүүр. Хуучин тохиргоотой төслүүдэд `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_ANON_KEY`, `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY` fallback хэвээр байна. Publishable түлхүүр browser-д байж болно; secret/service-role түлхүүрийг browser код, GitHub болон нийтэд нээлттэй газар хэзээ ч байрлуулахгүй. Edge Function JWT шалгалтыг унтрааж болохгүй.
 
 ## Database migration
 
@@ -75,7 +75,7 @@ Supabase Dashboard → Edge Functions хэсэгт дараах гурван ф�
 - `create-teacher` → `supabase/functions/create-teacher/index.ts`
 - `delete-teacher` → `supabase/functions/delete-teacher/index.ts`
 
-Бүх функцэд JWT verification идэвхтэй үлдэнэ. `create-teacher` нь Auth хэрэглэгчийг үүсгэхээс өмнө дуудлага хийсэн хэрэглэгчийн хүчинтэй session болон идэвхтэй admin role-ийг шалгана. Бүртгэл/оноолтын алхамд алдаа гарвал шинээр үүсгэсэн Auth хэрэглэгчийг rollback хийж цэвэрлэнэ.
+Бүх функцэд JWT verification идэвхтэй үлдэнэ. Frontend нь Edge Function дуудах бүрдээ Supabase session-ийн одоогийн access token-ийг `Authorization: Bearer` header-д ил тод дамжуулна. `create-teacher` нь Auth хэрэглэгчийг үүсгэхээс өмнө дуудлага хийсэн хэрэглэгчийн хүчинтэй session болон идэвхтэй admin role-ийг шалгана. Бүртгэл/оноолтын алхамд алдаа гарвал шинээр үүсгэсэн Auth хэрэглэгчийг rollback хийж цэвэрлэнэ.
 
 ## Deploy ба шалгалт
 
