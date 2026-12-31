@@ -1,0 +1,120 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json; charset=utf-8",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: corsHeaders });
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL");
+    const publishableKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!url || !publishableKey || !serviceRoleKey) {
+      console.error("create-teacher: required Supabase environment is missing");
+      return json({ error: "Серверийн Supabase тохиргоо дутуу байна." }, 503);
+    }
+
+    const authorization = req.headers.get("Authorization") || "";
+    const token = authorization.replace(/^Bearer\s+/i, "").trim();
+    if (!token) return json({ error: "Нэвтрэх эрх шаардлагатай." }, 401);
+
+    const caller = createClient(url, publishableKey, {
+      global: { headers: { Authorization: "Bearer " + token } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: authData, error: authError } = await caller.auth.getUser(token);
+    if (authError || !authData.user) return json({ error: "Нэвтрэлт хүчингүй байна. Дахин нэвтэрнэ үү." }, 401);
+
+    const { data: adminProfile, error: profileError } = await caller
+      .from("profiles").select("id,role,active").eq("id", authData.user.id).single();
+    if (profileError || adminProfile?.role !== "admin" || adminProfile?.active !== true) {
+      return json({ error: "Зөвхөн идэвхтэй админ багшийн бүртгэл үүсгэх эрхтэй." }, 403);
+    }
+
+    const body = await req.json().catch(() => null);
+    const fullName = typeof body?.full_name === "string" ? body.full_name.trim() : "";
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+    const classIds = Array.isArray(body?.class_ids)
+      ? [...new Set(body.class_ids.filter((id: unknown) => typeof id === "string" && id.length <= 64))]
+      : [];
+
+    if (fullName.length < 2 || fullName.length > 80 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+        password.length < 8 || password.length > 72) {
+      return json({ error: "Нэр, email эсвэл нууц үг шаардлага хангахгүй байна." }, 400);
+    }
+
+    const admin = createClient(url, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    if (classIds.length) {
+      const { data: classes, error: classError } = await admin
+        .from("classes").select("id").in("id", classIds);
+      if (classError) {
+        console.error("create-teacher class validation failed", classError.message);
+        return json({ error: "Сонгосон ангиудыг шалгаж чадсангүй." }, 500);
+      }
+      if ((classes || []).length !== classIds.length) {
+        return json({ error: "Сонгосон ангиас олдоогүй эсвэл хүчингүй анги байна." }, 400);
+      }
+    }
+
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName },
+    });
+    if (createError || !created.user) {
+      const message = String(createError?.message || "");
+      if (/already|registered|exists/i.test(message)) {
+        return json({ error: "Энэ email хаягаар хэрэглэгч аль хэдийн бүртгэгдсэн байна." }, 409);
+      }
+      console.error("create-teacher Auth user creation failed", message);
+      return json({ error: "Багшийн Auth бүртгэл үүсгэж чадсангүй. Email болон нууц үгийг шалгана уу." }, 400);
+    }
+
+    const userId = created.user.id;
+    try {
+      // The auth.users trigger creates the teacher profile and pending request.
+      const { error: profileUpdateError } = await admin.from("profiles")
+        .update({ full_name: fullName, email, role: "teacher", active: true })
+        .eq("id", userId);
+      if (profileUpdateError) throw profileUpdateError;
+
+      if (classIds.length) {
+        const { error: assignmentError } = await admin.from("class_teachers")
+          .insert(classIds.map((class_id: string) => ({ class_id, teacher_id: userId })));
+        if (assignmentError) throw assignmentError;
+      }
+
+      // This account was created directly by the admin, not via public registration.
+      await admin.from("registration_requests").delete().eq("user_id", userId);
+
+      return json({
+        success: true,
+        user_id: userId,
+        message: "Багшийн бүртгэл үүсэж, сонгосон ангиудад оноогдлоо.",
+      });
+    } catch (error) {
+      console.error("create-teacher profile/assignment failed", error instanceof Error ? error.message : "unknown");
+      const { error: rollbackError } = await admin.auth.admin.deleteUser(userId);
+      if (rollbackError) console.error("create-teacher rollback failed", rollbackError.message);
+      return json({ error: "Багшийн профайл эсвэл ангийн оноолт үүссэнгүй. Бүртгэлийг буцааж цэвэрлэлээ." }, 500);
+    }
+  } catch (error) {
+    console.error("create-teacher unexpected error", error instanceof Error ? error.message : "unknown");
+    return json({ error: "Серверт гэнэтийн алдаа гарлаа." }, 500);
+  }
+});
