@@ -324,18 +324,33 @@ function deviceId() {
   return id || "unknown";
 }
 
+// IP хаяг: нэг сервис бүтэлгүйтвэл дараагийнхыг оролдоно
+async function getIp() {
+  const services = [
+    ["https://api.ipify.org?format=json", j => j.ip],
+    ["https://api64.ipify.org?format=json", j => j.ip],
+    ["https://ipwho.is/", j => j.ip],
+    ["https://api.my-ip.io/v2/ip.json", j => j.ip],
+    ["https://ipapi.co/json/", j => j.ip]
+  ];
+  for (const [url, pick] of services) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+      const ip = pick(await res.json());
+      if (ip) return ip;
+    } catch (e) {
+      console.warn("IP:", url, e.message);
+    }
+  }
+  return "";
+}
+
 async function startTracking(user, firstPosition) {
   stopTracking();
   const device = await deviceName();
   const path = ref(rtdb, `school/loginLogs/${user.uid}_${deviceId()}`);
   const loginTime = Date.now();
-  let ip = "";
-  try {
-    const res = await fetch("https://api.ipify.org?format=json", { signal: AbortSignal.timeout(5000) });
-    ip = (await res.json()).ip || "";
-  } catch (e) {
-    console.warn("IP:", e.message);
-  }
+  let ip = await getIp();
   let lastSaved = 0, lastAccuracy = Infinity, lastPlace = null, address = {};
 
   const save = async ({ coords }) => {
@@ -366,6 +381,7 @@ async function startTracking(user, firstPosition) {
         console.warn("Хаяг:", e.message);
       }
     }
+    if (!ip) ip = await getIp();
     if (auth.currentUser?.uid !== user.uid) return;
     try {
       await set(path, {
