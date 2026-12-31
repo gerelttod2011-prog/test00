@@ -3,144 +3,88 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
   <title>Сурагчдын ирцийн систем | Онлайн бүртгэл</title>
-
   <meta name="description" content="Сургуулийн сурагчдын ирц бүртгэлийн онлайн систем. Багш ирц бүртгэж, админ бүх ангийн мэдээллийг хянана.">
   <meta name="keywords" content="сурагчдын ирц, онлайн ирц, сургуулийн систем">
   <meta name="author" content="Hongor">
   <meta name="robots" content="index, follow">
-
   <link rel="canonical" href="https://gerelttod2011-prog.github.io/test00/">
-  <link rel="stylesheet" href="style.css?v=3">
-
+  <link rel="stylesheet" href="style.css?v=4">
   <meta property="og:title" content="Сурагчдын ирцийн систем">
   <meta property="og:description" content="Онлайн ирц бүртгэл, хяналтын систем.">
   <meta property="og:type" content="website">
 </head>
-
 <body>
-
 <header>
   <div class="header-content">
     <h1>📘 Ирцийн систем</h1>
     <div id="userInfo"></div>
   </div>
 </header>
-
 <main class="wrap">
-
-  <!-- НЭВТРЭХ ХЭСЭГ -->
   <section id="loginView" class="panel login">
-
     <h2>Системд нэвтрэх</h2>
-    <p id="dbStatus">Өгөгдлийн сантай холбогдож байна...</p>
-
+    <p id="dbStatus">Supabase өгөгдлийн сантай холбогдож байна...</p>
     <form onsubmit="event.preventDefault(); login();">
-
-      <label for="loginUser">Нэвтрэх нэр</label>
-      <input
-        id="loginUser"
-        type="text"
-        placeholder="Нэвтрэх нэрээ оруулна уу"
-        autocomplete="username"
-        required
-      >
-
+      <label for="loginUser">Email</label>
+      <input id="loginUser" type="email" placeholder="Email хаягаа оруулна уу" autocomplete="username" required>
       <label for="loginPass">Нууц үг</label>
-      <input
-        id="loginPass"
-        type="password"
-        placeholder="Нууц үгээ оруулна уу"
-        autocomplete="current-password"
-        required
-      >
-
+      <input id="loginPass" type="password" placeholder="Нууц үгээ оруулна уу" autocomplete="current-password" required>
+      <label class="location-consent">
+        <input id="allowLocation" type="checkbox">
+        Нэвтрэх үеийн GPS байршлын тэмдэглэлд зөвшөөрөх (сонголттой)
+      </label>
+      <small>Зөвшөөрвөл зөвхөн нэвтрэх үеийн нэг удаагийн байршил хадгална. IP хаяг болон тасралтгүй GPS хяналт ашиглахгүй.</small>
       <button type="submit">Нэвтрэх →</button>
-
     </form>
-
     <p id="loginError" role="alert"></p>
-
     <details>
       <summary>Бүртгэл үүсгэх</summary>
       <form onsubmit="event.preventDefault(); register();">
         <input id="regName" placeholder="Овог нэр" maxlength="80" required>
         <input id="regEmail" type="email" placeholder="Email" required>
-        <input id="regPass" type="password" placeholder="Шинэ нууц үг (6+)" minlength="6" autocomplete="new-password" required>
+        <input id="regPass" type="password" placeholder="Шинэ нууц үг (8+)" minlength="8" autocomplete="new-password" required>
         <button id="regBtn" type="submit">Хүсэлт илгээх</button>
       </form>
       <p id="regMsg" role="status"></p>
     </details>
-
     <div class="login-footer">
-      <small>Зөвхөн бүртгэлтэй хэрэглэгч нэвтрэх боломжтой.</small>
-      <small>Нэвтрэхэд таны IP хаяг, байршил, төхөөрөмжийн мэдээлэл бүртгэгдэнэ.</small>
+      <small>Зөвхөн админаар зөвшөөрөгдсөн хэрэглэгч нэвтрэх боломжтой.</small>
+      <small>Таны мэдээллийг сургуулийн ирцийн системийн зорилгоор ашиглана.</small>
     </div>
-
   </section>
 
-  <!-- ҮНДСЭН СИСТЕМ -->
   <section id="appView" class="hidden">
-
     <nav id="tabs" aria-label="Үндсэн цэс"></nav>
-
     <div id="content"></div>
-
-    <!-- AI ТУСЛАХЫН ХЭСЭГ -->
-    <div class="panel" style="margin-top: 20px; border-top: 3px solid #2563eb;">
+    <div class="panel" style="margin-top:20px;border-top:3px solid #2563eb;">
       <h3>✨ AI Туслах (Ирцийн шинжээч)</h3>
-      <p class="muted" style="font-size: 0.9em;">Жишээ нь: "Өнөөдөр хэн хэн тасалсан бэ?" эсвэл "Нийт ирцийн хувийг бодоод өгөөч" гэж асуугаарай.</p>
-      <p class="muted">Ирцээс гадуурх хориотой асуулт админд бүртгэгдэнэ.</p>
-
-      <div id="aiChatBox" style="max-height: 250px; overflow-y: auto; padding: 10px; background: #f8fafc; border-radius: 8px; margin-bottom: 10px; border: 1px solid #e2e8f0;">
-        <div style="color: #64748b;">Сайн байна уу! Би таны ирцийн өгөгдөл дээр үндэслэн асуултад хариулахад бэлэн байна.</div>
+      <p class="muted" style="font-size:0.9em;">Жишээ нь: "Өнөөдөр хэн хэн тасалсан бэ?" эсвэл "Нийт ирцийн хувийг бодоод өгөөч" гэж асуугаарай.</p>
+      <p class="muted">AI ирц өөрчлөх санал гаргаж болно. Багш шалгаж баталгаажуулсны дараа л хадгална.</p>
+      <div id="aiChatBox" style="max-height:250px;overflow-y:auto;padding:10px;background:#f8fafc;border-radius:8px;margin-bottom:10px;border:1px solid #e2e8f0;">
+        <div style="color:#64748b;">Сайн байна уу! Би ирцийн өгөгдөлд тулгуурлан асуултад хариулна.</div>
       </div>
-
-      <form onsubmit="event.preventDefault(); sendAiMessage();" style="display: flex; flex-direction: column; gap: 8px;">
-        <textarea id="aiInput" rows="2" dir="ltr" placeholder="Асуултаа бичнэ үү..." style="width: 100%; padding: 12px; font-size: 16px; border-radius: 9px;" required></textarea>
-        <button id="aiSendBtn" type="submit" style="margin: 0;">Илгээх</button>
-        <button type="button" class="danger" onclick="clearAiHistory()" style="margin: 0;">🗑 Яриа устгах</button>
+      <form onsubmit="event.preventDefault(); sendAiMessage();" style="display:flex;flex-direction:column;gap:8px;">
+        <textarea id="aiInput" rows="2" dir="ltr" placeholder="Асуултаа бичнэ үү..." style="width:100%;padding:12px;font-size:16px;border-radius:9px;" required></textarea>
+        <button id="aiSendBtn" type="submit" style="margin:0;">Илгээх</button>
+        <button type="button" class="danger" onclick="clearAiHistory()" style="margin:0;">🗑 Яриа устгах</button>
       </form>
     </div>
-
   </section>
 
-  <!-- ТАЙЛБАР -->
   <section class="panel information">
-
     <h2>Системийн тухай</h2>
-
-    <p>
-      Сурагчдын ирцийн систем нь багш нарт сурагчдын
-      өдөр тутмын ирцийг цахимаар бүртгэх,
-      сургуулийн админд бүх ангийн ирцийн мэдээллийг
-      хянах боломж олгодог онлайн систем юм.
-    </p>
-
+    <p>Сурагчдын ирцийн систем нь багш нарт сурагчдын өдөр тутмын ирцийг цахимаар бүртгэх, сургуулийн админд бүх ангийн ирцийн мэдээллийг хянах боломж олгодог онлайн систем юм.</p>
     <div class="grid">
-
-      <div class="card">
-        <h3>👨‍🏫 Багш</h3>
-        <p>Өөрт зөвшөөрөгдсөн ангиудын ирцийг бүртгэнэ.</p>
-      </div>
-
-      <div class="card">
-        <h3>🛡️ Админ</h3>
-        <p>Анги, сурагч, багш болон тайланг удирдана.</p>
-      </div>
+      <div class="card"><h3>👨‍🏫 Багш</h3><p>Өөрт зөвшөөрөгдсөн ангиудын ирцийг бүртгэнэ.</p></div>
+      <div class="card"><h3>🛡️ Админ</h3><p>Анги, сурагч, багш болон тайланг удирдана.</p></div>
     </div>
-
   </section>
-
 </main>
-
 <footer>
-  <p>© 2026 Сурагчдын ирцийн систем</p>
+  <p>© 2027 Сурагчдын ирцийн систем</p>
   <small>Онлайн ирц бүртгэл · Монгол улс</small>
 </footer>
-
-<script type="module" src="script.js?v=18"></script>
-
+<script type="module" src="script.js?v=19"></script>
 </body>
 </html>
