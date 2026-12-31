@@ -31,6 +31,7 @@ let statusMsg = "";
 let aiHistory = [];
 let realtimeChannel = null;
 let loading = false;
+let pendingAuthMessage = "";
 
 const TABS = {
   admin: [["dashboard","Хянах самбар"],["classes","Анги"],["students","Сурагч"],["teachers","Багш"],["records","Ирцийн тайлан"],["logins","Нэвтрэлт"],["requests","Хүсэлт"],["ailogs","AI лог"]],
@@ -158,7 +159,8 @@ async function loadCurrentUser(session) {
     $("userInfo").textContent = "";
     $("tabs").innerHTML = "";
     $("content").innerHTML = "";
-    $("loginError").textContent = "";
+    $("loginError").textContent = pendingAuthMessage;
+    pendingAuthMessage = "";
     $("dbStatus").textContent = "Supabase өгөгдлийн сантай холбогдоход бэлэн.";
     return;
   }
@@ -168,7 +170,7 @@ async function loadCurrentUser(session) {
       .select("id,email,full_name,role,active").eq("id",session.user.id).single();
     if (error || !profile) throw error || new Error("Профайл олдсонгүй.");
     if (!profile.active) {
-      $("loginError").textContent = "Бүртгэл баталгаажаагүй байна. Админ зөвшөөрсний дараа нэвтэрнэ.";
+      pendingAuthMessage = "Бүртгэл баталгаажаагүй байна. Админ зөвшөөрсний дараа нэвтэрнэ.";
       await supabase.auth.signOut();
       return;
     }
