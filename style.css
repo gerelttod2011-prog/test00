@@ -162,3 +162,17 @@ footer { text-align: center; color: var(--muted); margin-top: 30px; }
   table { font-size: 13px; }
   th, td { padding: 10px; }
 }
+
+
+/* Optional GPS consent control */
+.location-consent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.location-consent input[type="checkbox"] {
+  width: auto;
+  min-width: 18px;
+  margin: 0;
+}
