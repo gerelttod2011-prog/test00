@@ -163,6 +163,17 @@ async function captureLogin(user) {
   if (error) console.warn("Нэвтрэлтийн лог хадгалсангүй:", error.message);
 }
 
+async function invokeAuthenticatedFunction(name, options) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const accessToken = data.session?.access_token;
+  if (!accessToken) throw new Error("Нэвтрэх хугацаа дууссан байна. Дахин нэвтэрнэ үү.");
+  return supabase.functions.invoke(name, {
+    ...options,
+    headers: { ...(options?.headers || {}), Authorization: "Bearer " + accessToken }
+  });
+}
+
 async function loadCurrentUser(session) {
   if (!session?.user) {
     current = null;
@@ -368,7 +379,7 @@ window.createTeacher = async () => {
   button.disabled = true;
   msg.textContent = "Багшийн бүртгэл үүсгэж байна...";
   try {
-    const { data, error } = await supabase.functions.invoke("create-teacher", {
+    const { data, error } = await invokeAuthenticatedFunction("create-teacher", {
       body: { full_name:name, email, password, class_ids:classIds }
     });
     if (error) {
@@ -423,7 +434,7 @@ window.deleteTeacher = async id => {
     " багшийн бүртгэлийг бүр мөсөн устгах уу? Нэвтрэх эрх, ангийн оноолт, хэрэглэгчийн лог устна. " +
     "Өмнөх ирцийн бүртгэл болон багшийн нэр хадгалагдана. Энэ үйлдлийг буцаах боломжгүй.")) return;
   try {
-    const { data, error } = await supabase.functions.invoke("delete-teacher", { body: { user_id: id } });
+    const { data, error } = await invokeAuthenticatedFunction("delete-teacher", { body: { user_id: id } });
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || "Устгал баталгаажаагүй.");
     await loadData();
@@ -588,7 +599,7 @@ window.sendAiMessage = async () => {
   answer.style.marginTop="8px"; answer.textContent="AI бодож байна...";
   box.appendChild(answer);
   try {
-    const {data,error}=await supabase.functions.invoke("attendance-ai",{body:{question,history:aiHistory}});
+    const {data,error}=await invokeAuthenticatedFunction("attendance-ai",{body:{question,history:aiHistory}});
     if(error) throw error;
     if(current?.id!==uid) return;
     if(data?.type==="proposal" && data.proposal) {
