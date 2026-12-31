@@ -18,7 +18,7 @@ GitHub Pages: https://irts01.github.io/test00/
 - Админ анги, сурагч, багш, хүсэлт, ирц болон тайланг удирдана.
 - Багш зөвхөн өөрт оноосон анги, тэдгээрийн сурагч/ирцийн мэдээллийг харна.
 - Багш ирцийг зөвхөн өөрийн хариуцсан ангид, өөрийн хэрэглэгчийн ID-гаар бүртгэнэ.
-- Нэвтрэх session browser storage-д хадгалагдахгүй (`persistSession: false`); refresh хийхэд дахин нэвтэрнэ.
+- Нэвтрэх session Supabase Auth-ийн browser storage-д хадгалагдаж, access token автоматаар шинэчлэгдэнэ; refresh хийхэд дахин нэвтрэх шаардлагагүй.
 
 ## Өгөгдөл унших ба pagination
 
@@ -57,11 +57,19 @@ Frontend-д зөвхөн Supabase publishable key ашиглана. `service_rol
 - `20261231174159_security_and_location_privacy_hardening.sql`
 - `20261231174218_realtime_and_foreign_key_indexes.sql`
 - `20270101030000_pagination_and_rls_policy_cleanup.sql`
+- `20261231194345_enforce_attendance_student_class_match.sql`
+- `20261231194410_index_attendance_student_class_fk.sql`
 
-Сүүлийн migration нь админы `ALL` policy-оос үүссэн давхардсан permissive policy-г үйлдэл тус бүрийн дүрмээр салгана. Эрхийн үндсэн нөхцөлүүдийг сулруулахгүй.
+RLS policy cleanup migration нь админы `ALL` policy-оос үүссэн давхардсан permissive policy-г үйлдэл тус бүрийн дүрмээр салгасан. Дараагийн migration нь `attendance.student_id` болон `attendance.class_id`-ийг нэг сурагчийн бодит ангитай нийлмэл foreign key-ээр холбож, өөр ангийн сурагчийг ирцэд холихыг database түвшинд хориглоно.
 
 ## Deploy ба шалгалт
 
 - Frontend өөрчлөлт `main` руу нэгтгэгдсэний дараа GitHub Pages шинэчлэгдэнэ.
 - Edge Function-ийг `attendance-ai` нэрээр deploy хийнэ; JWT хамгаалалтыг асаалттай үлдээнэ.
 - Өөрчлөлтийн дараа Database Advisors, Auth, админ/багшийн эрх, 1000-аас олон тест мөртэй pagination-ийг шалгана.
+
+
+### Багшийн бүртгэл устгах
+- Админ `delete-teacher` Edge Function ашиглан багшийн бүртгэлийг бүр мөсөн устгана. Сервер талд идэвхтэй admin эрхийг шалгана.
+- Auth бүртгэл, профайл, ангийн оноолт болон хэрэглэгчийн лог устна. Өмнөх ирцийн мөрүүд, `teacher_name` хадгалагдаж, `teacher_id` NULL болно.
+- Migration: `20270101040000_preserve_attendance_when_teacher_deleted.sql`.
