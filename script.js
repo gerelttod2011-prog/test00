@@ -327,7 +327,7 @@ function teachersPage() {
     const assigned = db.classTeachers.filter(x => x.teacher_id === t.id).map(x => x.class_id);
     return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.email) + '</td><td><select multiple>' +
       classList().map(c => '<option value="' + c.id + '"' + (assigned.includes(c.id) ? " selected" : "") + '>' + esc(c.name) + '</option>').join("") +
-      '</select><button class="smallbtn" onclick="assignTeacher(\'' + t.id + '\',this.previousElementSibling)">Хадгалах</button></td><td><button class="danger smallbtn" onclick="deactivateTeacher(\'' + t.id + '\')">Эрх хаах</button> <button class="danger smallbtn" onclick="deleteTeacher(\'' + t.id + '\')">Бүр мөсөн устгах</button> <button class="danger smallbtn" onclick="deleteTeacher(\' + t.id + '\')">Бүр мөсөн устгах</button></td></tr>';
+      '</select><button class="smallbtn" onclick="assignTeacher(\'' + t.id + '\',this.previousElementSibling)">Хадгалах</button></td><td><button class="danger smallbtn" onclick="deactivateTeacher(\'' + t.id + '\')">Эрх хаах</button> <button class="danger smallbtn" onclick="deleteTeacher(\'' + t.id + '\')">Бүр мөсөн устгах</button> </td></tr>';
   }).join("");
   return '<div class="panel"><h2>Багшийн эрх</h2><p>Шинэ багш бүртгүүлэх хүсэлтээ нэвтрэх хэсгийн “Бүртгэл үүсгэх” цэсээр илгээнэ.</p><p class="muted">“Эрх хаах” нь бүртгэлийг хадгална. “Бүр мөсөн устгах” нь багшийн нэвтрэх бүртгэл, ангийн оноолт болон хэрэглэгчийн логийг устгах боловч өмнөх ирцийн түүх, багшийн нэрийг хадгална.</p>' +
     '<table><tr><th>Нэр</th><th>Email</th><th>Хариуцах анги</th><th>Эрх</th></tr>' +
@@ -372,23 +372,6 @@ window.deleteTeacher = async id => {
   }
 };
 
-window.deleteTeacher = async id => {
-  if (current?.role !== "admin") return alert("Зөвхөн админ энэ үйлдлийг хийнэ.");
-  const teacher = db.profiles[id];
-  if (!teacher || teacher.role !== "teacher") return alert("Багшийн бүртгэл олдсонгүй.");
-  if (!confirm("АНХААР: " + (teacher.name || teacher.email) +
-    " багшийн бүртгэлийг бүр мөсөн устгах уу? Нэвтрэх эрх, ангийн оноолт, хэрэглэгчийн лог устна. " +
-    "Өмнөх ирцийн бүртгэл болон багшийн нэр хадгалагдана. Энэ үйлдлийг буцаах боломжгүй.")) return;
-  try {
-    const { data, error } = await supabase.functions.invoke("delete-teacher", { body: { user_id: id } });
-    if (error) throw error;
-    if (!data?.success) throw new Error(data?.error || "Устгал баталгаажаагүй.");
-    await loadData();
-    flash("Багшийн бүртгэл устаж, өмнөх ирцийн түүх хадгалагдлаа.");
-  } catch (error) {
-    alert("Багшийн бүртгэл устсангүй: " + (error.message || "Дахин оролдоно уу."));
-  }
-};
 function requestsPage() {
   const pending = db.requests.filter(x => x.status === "pending");
   const rows = pending.map(r => '<tr><td>' + esc(r.full_name) + '</td><td>' + esc(r.email) + '</td><td>' +
