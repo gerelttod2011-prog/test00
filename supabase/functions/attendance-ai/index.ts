@@ -41,6 +41,7 @@ Deno.serve(async (req: Request) => {
     if (profileError || !profile?.active) return json({ error: "Account is not active." }, 403);
 
     const body = await req.json();
+    if (body?.dataConsent !== true) return json({ error: "AI боловсруулахын өмнө мэдээлэл дамжуулах зөвшөөрөл шаардлагатай." }, 400);
     const question = typeof body?.question === "string" ? body.question.trim() : "";
     const history = Array.isArray(body?.history)
       ? body.history.slice(-10).map((item: any) => ({
