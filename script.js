@@ -99,7 +99,7 @@ async function loadData() {
     fetchAllRows(() => supabase.from("profiles").select("id,email,full_name,role,active").order("full_name").order("id")),
     fetchAllRows(() => supabase.from("registration_requests").select("id,user_id,full_name,email,status,created_at").order("created_at",{ascending:false}).order("id")),
     // Админы зөвхөн сүүлийн 200 нэвтрэлтийн лог харна.
-    isAdmin ? fetchAllRows(() => supabase.from("login_logs").select("id,user_id,email,device,logged_in_at,latitude,longitude,accuracy_m").order("logged_in_at",{ascending:false}).order("id").limit(200)) : Promise.resolve([]),
+    isAdmin ? fetchAllRows(() => supabase.from("login_logs").select("id,user_id,email,device,logged_in_at,latitude,longitude,accuracy_m").order("logged_in_at",{ascending:false}).order("id")) : Promise.resolve([]),
     // Админы AI лог мөн сүүлийн 200 мөрөөр хязгаартай.
     isAdmin ? fetchAllRows(() => supabase.from("ai_logs").select("id,user_id,email,full_name,question,created_at").order("created_at",{ascending:false}).order("id").limit(200)) : Promise.resolve([])
   ]);
@@ -156,9 +156,10 @@ async function captureLogin(user) {
   const ua = navigator.userAgent;
   const device = (/Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "Бусад")
     + " · " + (/SamsungBrowser/.test(ua) ? "Samsung Internet" : /Edg/.test(ua) ? "Edge" : /Firefox/.test(ua) ? "Firefox" : /Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "Бусад");
-  const { error } = await supabase.from("login_logs").insert({
-    user_id:user.id, email:user.email || "", device, ...location
-  });
+  const { error } = await supabase.from("login_logs").upsert({
+    user_id:user.id, email:user.email || "", device, ...location,
+    logged_in_at: new Date().toISOString()
+  }, { onConflict:"user_id" });
   if (error) console.warn("Нэвтрэлтийн лог хадгалсангүй:", error.message);
 }
 
