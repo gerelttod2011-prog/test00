@@ -34,6 +34,7 @@ Frontend-д Supabase publishable key ашиглана. Энэ түлхүүр pub
 - Attendance мөрийн `class_id` ба `student_id` хослолыг database foreign key-аар баталгаажуулна.
 - GPS лог нь хэрэглэгчийн зөвшөөрөлтэй нэг удаагийн тэмдэглэл; spoofing-ээс хамгаалсан нотолгоо биш.
 - Browser session refresh хийхэд дахин нэвтрэхээр тохируулагдсан (`persistSession: false`).
+- Бүртгэлийн UI 12+ тэмдэгт, том/жижиг латин үсэг, тоо, тусгай тэмдэгт шаардана. Энэ нь зөвхөн UI хамгаалалт; сервер талын password policy-г Supabase Auth Dashboard-д тусад нь тохируулж баталгаажуулна.
 
 ## Шилжилтийн түүх
 
