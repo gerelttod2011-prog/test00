@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.110.5";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.121.0";
 
 const SUPABASE_URL = "https://bmhieuuohlleemgnqrdn.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_N5OgUuMquFUU9BriUPwonA_dvfMnU6n";
@@ -76,29 +76,33 @@ function allRecords() {
   return out;
 }
 
+// PostgREST returns a limited page by default. Read every page with a stable order.
+async function fetchAllRows(makeQuery, pageSize = 500) {
+  const rows = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await makeQuery().range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = data || [];
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+}
+
 async function loadData() {
   if (!current) return;
   const isAdmin = current.role === "admin";
-  const queries = await Promise.all([
-    supabase.from("classes").select("id,name,created_at").order("name"),
-    supabase.from("students").select("id,class_id,full_name,student_code").order("full_name"),
-    supabase.from("class_teachers").select("class_id,teacher_id"),
-    supabase.from("attendance").select("id,class_id,student_id,attendance_date,period,status,teacher_id,teacher_name"),
-    supabase.from("profiles").select("id,email,full_name,role,active").order("full_name"),
-    supabase.from("registration_requests").select("id,user_id,full_name,email,status,created_at").order("created_at",{ascending:false}),
-    // login_logs болон ai_logs-ийн SELECT эрх зөвхөн админд бий.
-    // Багшийн session-оор эдгээр хүснэгтийг асуувал RLS алдаа гарч нэвтрэлт бүхэлдээ тасарна.
-    isAdmin
-      ? supabase.from("login_logs").select("id,user_id,email,device,logged_in_at,latitude,longitude,accuracy_m").order("logged_in_at",{ascending:false}).limit(200)
-      : Promise.resolve({data:[],error:null}),
-    isAdmin
-      ? supabase.from("ai_logs").select("id,user_id,email,full_name,question,created_at").order("created_at",{ascending:false}).limit(200)
-      : Promise.resolve({data:[],error:null})
+  const [classes, students, assignments, attendance, profiles, requests, logins, aiLogs] = await Promise.all([
+    fetchAllRows(() => supabase.from("classes").select("id,name,created_at").order("name").order("id")),
+    fetchAllRows(() => supabase.from("students").select("id,class_id,full_name,student_code").order("full_name").order("id")),
+    fetchAllRows(() => supabase.from("class_teachers").select("class_id,teacher_id").order("class_id").order("teacher_id")),
+    fetchAllRows(() => supabase.from("attendance").select("id,class_id,student_id,attendance_date,period,status,teacher_id,teacher_name").order("attendance_date",{ascending:false}).order("id")),
+    fetchAllRows(() => supabase.from("profiles").select("id,email,full_name,role,active").order("full_name").order("id")),
+    fetchAllRows(() => supabase.from("registration_requests").select("id,user_id,full_name,email,status,created_at").order("created_at",{ascending:false}).order("id")),
+    // Админы зөвхөн сүүлийн 200 нэвтрэлтийн лог харна.
+    isAdmin ? fetchAllRows(() => supabase.from("login_logs").select("id,user_id,email,device,logged_in_at,latitude,longitude,accuracy_m").order("logged_in_at",{ascending:false}).order("id").limit(200)) : Promise.resolve([]),
+    // Админы AI лог мөн сүүлийн 200 мөрөөр хязгаартай.
+    isAdmin ? fetchAllRows(() => supabase.from("ai_logs").select("id,user_id,email,full_name,question,created_at").order("created_at",{ascending:false}).order("id").limit(200)) : Promise.resolve([])
   ]);
-  for (const result of queries) {
-    if (result.error) throw result.error;
-  }
-  const [classes, students, assignments, attendance, profiles, requests, logins, aiLogs] = queries.map(x => x.data || []);
   db.classes = Object.fromEntries(classes.map(x => [x.id, { id:x.id, name:x.name }]));
   db.students = {};
   students.forEach(x => {

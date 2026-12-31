@@ -1,5 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "npm:@supabase/supabase-js@2.110.5";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -13,6 +13,18 @@ const json = (body: unknown, status = 200) =>
 
 const STATUSES = ["Ирсэн", "Чөлөөтэй", "Тасалсан", "Өвчтэй"];
 const norm = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("mn");
+
+// Read every PostgREST page; stable ordering keeps page boundaries deterministic.
+async function fetchAllRows(queryFactory: () => any, pageSize = 500) {
+  const rows: any[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await queryFactory().range(offset, offset + pageSize - 1);
+    if (error) return { data: null, error };
+    const page = data || [];
+    rows.push(...page);
+    if (page.length < pageSize) return { data: rows, error: null };
+  }
+}
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -84,20 +96,20 @@ Deno.serve(async (req: Request) => {
 
     // All reads use the caller's JWT; database RLS restricts teachers to assigned classes.
     const [classResult, studentResult, attendanceResult] = await Promise.all([
-      userClient.from("classes").select("id,name").order("name"),
-      userClient.from("students").select("id,class_id,full_name"),
-      userClient.from("attendance")
+      fetchAllRows(() => userClient.from("classes").select("id,name").order("name").order("id")),
+      fetchAllRows(() => userClient.from("students").select("id,class_id,full_name").order("id")),
+      fetchAllRows(() => userClient.from("attendance")
         .select("class_id,student_id,attendance_date,period,status")
         .gte("attendance_date", new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10))
-        .order("attendance_date", { ascending: false }).limit(1500),
+        .order("attendance_date", { ascending: false }).order("id")),
     ]);
     if (classResult.error || studentResult.error || attendanceResult.error) {
-      console.error("attendance-ai data read failed", {
+      console.error("attendance-ai paginated data read failed", {
         classes: !!classResult.error,
         students: !!studentResult.error,
         attendance: !!attendanceResult.error,
       });
-      return json({ error: "Ирцийн мэдээллийг уншиж чадсангүй. Эрхийн тохиргоог шалгана уу." }, 403);
+      return json({ error: "Ирцийн мэдээллийг бүрэн уншиж чадсангүй. Эрхийн тохиргоог шалгана уу." }, 403);
     }
 
     const classes = classResult.data || [];

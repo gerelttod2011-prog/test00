@@ -1,48 +1,67 @@
 # Сурагчдын ирцийн систем
 
-Энэ хувилбар Firebase SDK-ээс бүрэн салж, Supabase ашиглана.
+GitHub Pages: https://irts01.github.io/test00/
 
 ## Архитектур
 
-- **Frontend:** GitHub Pages дээр ажиллах статик HTML/CSS/JavaScript.
-- **Authentication:** Supabase Auth (email/password).
-- **Database:** Supabase PostgreSQL. Бүх public хүснэгт RLS-тэй.
-- **AI:** Supabase Edge Function `attendance-ai`. Gemini түлхүүр зөвхөн серверийн secret-д хадгалагдана.
-- **Байршил:** Хэрэглэгч сонголтоороо зөвшөөрсөн үед зөвхөн нэвтрэх үеийн нэг удаагийн GPS тэмдэглэл. IP цуглуулахгүй, тасралтгүй GPS хяналт байхгүй.
-- **AI ирцийн үйлдэл:** AI зөвхөн санал үүсгэнэ. Багш шалгаж баталгаажуулах товч дарсны дараа л attendance хүснэгтэд бичнэ.
+- **Frontend:** HTML, CSS, JavaScript; GitHub Pages дээр байрлана.
+- **Supabase SDK:** browser болон Edge Function дээр `2.121.0` хувилбарыг тогтоосон.
+- **Authentication:** Supabase Auth, email/password.
+- **Database:** Supabase PostgreSQL; бүх `public` хүснэгт RLS хамгаалалттай.
+- **AI:** Supabase Edge Function `attendance-ai`, Gemini `gemini-3.5-flash-lite`.
+- **AI access:** зөвхөн идэвхтэй `admin` болон `teacher` хэрэглэгч; Edge Function JWT шалгана (`verify_jwt=true`).
+- **Firebase:** frontend/backend-ээс Firebase SDK, Auth, Realtime Database ашиглахгүй. Шинэ Supabase өгөгдлийн сан хоосноос эхэлсэн.
 
-## Эхний админ хэрэглэгчийг тохируулах
+## Хэрэглэгч ба эрх
 
-Supabase төсөлд эхний админы Auth хэрэглэгч болон идэвхтэй `admin` profile аль хэдийн үүссэн байна. Иймээс дахин хэрэглэгч үүсгэх эсвэл `role = 'admin'` болгох SQL ажиллуулах шаардлагагүй.
+- Шинээр бүртгүүлсэн хэрэглэгчийн role нь `teacher`, active нь `false`; админ зөвшөөрсний дараа нэвтэрнэ.
+- Админ анги, сурагч, багш, хүсэлт, ирц болон тайланг удирдана.
+- Багш зөвхөн өөрт оноосон анги, тэдгээрийн сурагч/ирцийн мэдээллийг харна.
+- Багш ирцийг зөвхөн өөрийн хариуцсан ангид, өөрийн хэрэглэгчийн ID-гаар бүртгэнэ.
+- Нэвтрэх session browser storage-д хадгалагдахгүй (`persistSession: false`); refresh хийхэд дахин нэвтэрнэ.
 
-1. Сайт руу email болон өөрийн тохируулсан нууц үгээр нэвтэр.
-2. Нэвтрэх боломжгүй бол Supabase Dashboard → Authentication → Users хэсгээс өөрийн админ хэрэглэгчийн төлөвийг шалгаж, шаардлагатай бол нууц үгийг Dashboard-аас reset хийнэ.
-3. Нэвтэрсний дараа админ цэснээс анги үүсгэж, багшийн бүртгэлийн хүсэлтийг зөвшөөрч болно.
+## Өгөгдөл унших ба pagination
 
-**Аюулгүй байдал:** олон нийтэд нээлттэй бүртгэлийн формоор эхний админ автоматаар сонгогдохгүй. Шинээр бүртгүүлсэн хэрэглэгч анхдагчаар идэвхгүй багшийн хүсэлт үүсгэнэ.
+Supabase Data API-ийн default мөрийн хязгаарт найдахгүй. Үндсэн frontend болон `attendance-ai` Edge Function өгөгдлийг 500 мөрийн хэсгүүдээр `range(offset, offset + 499)` ашиглан уншиж, дараагийн хуудсыг үргэлжлүүлэн авна.
 
-## AI түлхүүр тохируулах
+- Анги, сурагч, анги-багшийн холбоос, ирц, профайл, бүртгэлийн хүсэлт: хэрэглэгчийн RLS эрхэд харагдах бүх мөрийг pagination-аар уншина.
+- AI: зөвхөн сүүлийн 30 хоногийн ирц, тухайн хэрэглэгчийн RLS-ээр харах боломжтой өгөгдлийг pagination-аар уншина.
+- Админы нэвтрэлтийн болон AI логийн дэлгэц ачааллыг хязгаарлахын тулд тус бүр сүүлийн 200 мөрийг харуулна.
 
-Supabase Dashboard → Edge Functions → Secrets хэсэгт `GEMINI_API_KEY` нэртэй secret үүсгээд Gemini API түлхүүрээ утга болгон оруул. Түлхүүрийг GitHub файл, frontend JavaScript, чат эсвэл нийтэд нээлттэй газар бүү байршуул.
+## AI ба сурагчийн мэдээлэл
 
-Хэрэв secret байхгүй бол AI хэсэг 503 алдаа буцаана. Ирцийн үндсэн бүртгэл AI-гүйгээр ажиллах боломжтой.
+- AI ирцийн өөрчлөлт санал болгоно; өгөгдлийн санд шууд бичихгүй.
+- Багш AI-ийн саналын анги, огноо, цаг, сурагч, төлөвийг шалгаж баталгаажуулсны дараа хадгална.
+- Gemini рүү илгээхээс өмнө танигдсан анги/сурагчийн нэрийг түр alias-аар сольж, хариунд буцаан сэргээнэ. Сурагчийн ID-г Gemini рүү явуулахгүй.
+- Энэ нь бүрэн нэргүйжүүлэлт биш: хэрэглэгчийн асуултад бичсэн танигдаагүй хувийн мэдээлэл alias-д орохгүй байж болно. AI-д шаардлагагүй хувийн мэдээлэл бүү оруул.
+- AI асуултын логт хэрэглэгчийн ID, email, нэр болон alias болгосон асуулт хадгалагдана; логийг зөвхөн админ уншина.
 
-## GitHub Pages
+## GPS ба нууцлал
 
-GitHub repository Public хэвээр үлдэнэ. Frontend-д зөвхөн Supabase **publishable key** ашигладаг; энэ түлхүүр public client-д зориулагдсан. `service_role`, secret key, Gemini key зэрэг нууц түлхүүрийг frontend-д хэзээ ч оруулахгүй.
+- GPS сонголттой; хэрэглэгч зөвшөөрсөн үед зөвхөн нэвтрэх үеэр нэг удаа авна.
+- Тасралтгүй байршил хянахгүй, IP хаяг бүртгэхгүй.
+- GPS зөвшөөрөл өгөөгүй бол нэвтрэлт хэвийн үргэлжилнэ.
 
-## Өгөгдөл ба аюулгүй байдал
+## Түлхүүр ба тохиргоо
 
-- Хуучин Firebase мэдээллийг зөөхгүй. Supabase шинэ, хоосон өгөгдлийн сантай эхэлнэ.
-- Firebase Auth, Realtime Database, Firebase AI, App Check код frontend-ээс салгагдсан.
-- RLS бүх хүснэгтэд идэвхтэй. Админ/багшийн эрхийг database policy шалгана.
-- Authorization helper функцүүд exposed `public` schema-оос гарсан.
-- Нэвтрэлтийн логт IP хаяг хадгалахгүй.
-- Байршил зөвшөөрөлтэй, нэг удаагийн check-in хэлбэртэй.
+Supabase Dashboard → Edge Functions → Secrets хэсэгт `GEMINI_API_KEY` нэртэй secret хадгална. Gemini түлхүүрийг GitHub, frontend JavaScript, чат болон олон нийтэд нээлттэй газар оруулахгүй.
 
-## Шилжилтийн салбарууд
+Frontend-д зөвхөн Supabase publishable key ашиглана. `service_role`, secret key, Gemini key зэргийг browser кодод байрлуулахгүй.
 
-- `backup/pre-supabase-migration-2027-01-01` — өөрчлөлтийн өмнөх snapshot.
-- `migration/supabase-cutover` — Supabase шилжилтийн ажлын салбар.
+## Database migration
 
-Өөрчлөлтийг үндсэн `main` салбарт хараахан нэгтгээгүй.
+`supabase/migrations/` дотор schema, Auth, privacy, index болон RLS policy cleanup migration-ууд хадгалагдана.
+
+- `20261231163245_attendance_schema_and_rls.sql`
+- `20261231172405_supabase_auth_role_hardening.sql`
+- `20261231174159_security_and_location_privacy_hardening.sql`
+- `20261231174218_realtime_and_foreign_key_indexes.sql`
+- `20270101030000_pagination_and_rls_policy_cleanup.sql`
+
+Сүүлийн migration нь админы `ALL` policy-оос үүссэн давхардсан permissive policy-г үйлдэл тус бүрийн дүрмээр салгана. Эрхийн үндсэн нөхцөлүүдийг сулруулахгүй.
+
+## Deploy ба шалгалт
+
+- Frontend өөрчлөлт `main` руу нэгтгэгдсэний дараа GitHub Pages шинэчлэгдэнэ.
+- Edge Function-ийг `attendance-ai` нэрээр deploy хийнэ; JWT хамгаалалтыг асаалттай үлдээнэ.
+- Өөрчлөлтийн дараа Database Advisors, Auth, админ/багшийн эрх, 1000-аас олон тест мөртэй pagination-ийг шалгана.
