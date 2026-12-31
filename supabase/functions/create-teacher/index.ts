@@ -86,10 +86,11 @@ Deno.serve(async (req: Request) => {
     const userId = created.user.id;
     try {
       // The auth.users trigger creates the teacher profile and pending request.
-      const { error: profileUpdateError } = await admin.from("profiles")
+      const { data: updatedProfile, error: profileUpdateError } = await admin.from("profiles")
         .update({ full_name: fullName, email, role: "teacher", active: true })
-        .eq("id", userId);
+        .eq("id", userId).select("id").maybeSingle();
       if (profileUpdateError) throw profileUpdateError;
+      if (!updatedProfile) throw new Error("Teacher profile was not created by the Auth trigger.");
 
       if (classIds.length) {
         const { error: assignmentError } = await admin.from("class_teachers")
@@ -98,7 +99,9 @@ Deno.serve(async (req: Request) => {
       }
 
       // This account was created directly by the admin, not via public registration.
-      await admin.from("registration_requests").delete().eq("user_id", userId);
+      const { error: requestDeleteError } = await admin.from("registration_requests")
+        .delete().eq("user_id", userId);
+      if (requestDeleteError) throw requestDeleteError;
 
       return json({
         success: true,
