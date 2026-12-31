@@ -1,3 +1,22 @@
+-- Make the migration safe to re-run if SQL was previously applied manually.
+drop policy if exists profiles_admin_insert on public.profiles;
+drop policy if exists profiles_admin_update on public.profiles;
+drop policy if exists profiles_admin_delete on public.profiles;
+drop policy if exists classes_admin_insert on public.classes;
+drop policy if exists classes_admin_update on public.classes;
+drop policy if exists classes_admin_delete on public.classes;
+drop policy if exists class_teachers_admin_insert on public.class_teachers;
+drop policy if exists class_teachers_admin_update on public.class_teachers;
+drop policy if exists class_teachers_admin_delete on public.class_teachers;
+drop policy if exists students_admin_insert on public.students;
+drop policy if exists students_admin_update on public.students;
+drop policy if exists students_admin_delete on public.students;
+drop policy if exists attendance_insert_admin_or_assigned_teacher on public.attendance;
+drop policy if exists attendance_update_admin_or_assigned_teacher on public.attendance;
+drop policy if exists attendance_admin_delete on public.attendance;
+drop policy if exists registration_insert_own_or_admin on public.registration_requests;
+drop policy if exists registration_admin_update on public.registration_requests;
+drop policy if exists registration_admin_delete on public.registration_requests;
 -- Remove overlapping permissive RLS policies without widening access.
 -- Admin ALL policies previously overlapped with role-specific policies.
 
