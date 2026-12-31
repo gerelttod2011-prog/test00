@@ -14,3 +14,8 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --input-type=module --check < script.js
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        run: deno check supabase/functions/attendance-ai/index.ts supabase/functions/create-teacher/index.ts supabase/functions/delete-teacher/index.ts
