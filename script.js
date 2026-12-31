@@ -101,7 +101,9 @@ async function loadData() {
   db.attendance = {};
   attendance.forEach(x => {
     const slot = x.attendance_date + "_" + x.period;
-    (((db.attendance[x.class_id] ||= {})[slot] ||= {})[x.student_id]) = {
+    if (!db.attendance[x.class_id]) db.attendance[x.class_id] = {};
+    if (!db.attendance[x.class_id][slot]) db.attendance[x.class_id][slot] = {};
+    db.attendance[x.class_id][slot][x.student_id] = {
       status:x.status, teacherId:x.teacher_id, teacherName:x.teacher_name,
       date:x.attendance_date, period:x.period
     };
@@ -156,6 +158,7 @@ async function loadCurrentUser(session) {
     stopRealtime();
     $("appView").classList.add("hidden");
     $("loginView").classList.remove("hidden");
+    document.querySelector(".information")?.classList.remove("hidden");
     $("userInfo").textContent = "";
     $("tabs").innerHTML = "";
     $("content").innerHTML = "";
@@ -315,7 +318,7 @@ function teachersPage() {
     const assigned = db.classTeachers.filter(x => x.teacher_id === t.id).map(x => x.class_id);
     return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.email) + '</td><td><select multiple onchange="assignTeacher(\'' + t.id + '\',this)">' +
       classList().map(c => '<option value="' + c.id + '"' + (assigned.includes(c.id) ? " selected" : "") + '>' + esc(c.name) + '</option>').join("") +
-      '</select></td><td><button class="danger smallbtn" onclick="deactivateTeacher(\'' + t.id + '\')">Эрх хаах</button></td></tr>';
+      '</select><button class="smallbtn" onclick="assignTeacher(\'' + t.id + '\',this.previousElementSibling)">Хадгалах</button></td><td><button class="danger smallbtn" onclick="deactivateTeacher(\'' + t.id + '\')">Эрх хаах</button></td></tr>';
   }).join("");
   return '<div class="panel"><h2>Багшийн эрх</h2><p>Шинэ багш бүртгүүлэх хүсэлтээ нэвтрэх хэсгийн “Бүртгэл үүсгэх” цэсээр илгээнэ.</p>' +
     '<table><tr><th>Нэр</th><th>Email</th><th>Хариуцах анги</th><th>Эрх</th></tr>' +
