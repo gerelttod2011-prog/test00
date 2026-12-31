@@ -60,7 +60,7 @@ Deno.serve(async (req: Request) => {
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body?.password === "string" ? body.password : "";
     const classIds = Array.isArray(body?.class_ids)
-      ? [...new Set(body.class_ids.filter((id: unknown) => typeof id === "string" && id.length <= 64))]
+      ? [...new Set(body.class_ids.filter((id: unknown): id is string => typeof id === "string" && id.length <= 64))]
       : [];
 
     if (fullName.length < 2 || fullName.length > 80 ||
