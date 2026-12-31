@@ -43,7 +43,8 @@
       <form onsubmit="event.preventDefault(); register();">
         <input id="regName" placeholder="Овог нэр" maxlength="80" required>
         <input id="regEmail" type="email" placeholder="Email" required>
-        <input id="regPass" type="password" placeholder="Шинэ нууц үг (8+)" minlength="8" autocomplete="new-password" required>
+        <input id="regPass" type="password" placeholder="Шинэ нууц үг (12+)" minlength="12" autocomplete="new-password" required>
+        <small>12+ тэмдэгт, том/жижиг латин үсэг, тоо, тусгай тэмдэгт ашиглана.</small>
         <button id="regBtn" type="submit">Хүсэлт илгээх</button>
       </form>
       <p id="regMsg" role="status"></p>
