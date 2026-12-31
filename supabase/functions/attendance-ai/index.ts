@@ -11,6 +11,19 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: corsHeaders });
 
+function readPublishableKey() {
+  const raw = Deno.env.get("SUPABASE_PUBLISHABLE_KEYS");
+  if (raw) {
+    try {
+      const keys = JSON.parse(raw);
+      if (typeof keys?.default === "string" && keys.default) return keys.default;
+    } catch {
+      console.error("attendance-ai: SUPABASE_PUBLISHABLE_KEYS is not valid JSON");
+    }
+  }
+  return Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY") || "";
+}
+
 const STATUSES = ["Ирсэн", "Чөлөөтэй", "Тасалсан", "Өвчтэй"];
 const norm = (value: unknown) => String(value ?? "").trim().toLocaleLowerCase("mn");
 
@@ -53,7 +66,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     const url = Deno.env.get("SUPABASE_URL");
-    const apiKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+    const apiKey = readPublishableKey();
     const geminiKey = Deno.env.get("GEMINI_API_KEY");
     if (!url || !apiKey) {
       console.error("attendance-ai config: missing Supabase URL or publishable/anon key");
