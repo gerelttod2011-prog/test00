@@ -16,9 +16,8 @@ Deno.serve(async (req: Request) => {
 
   try {
     const url = Deno.env.get("SUPABASE_URL");
-    const publishableKey = Deno.env.get("SUPABASE_ANON_KEY") || Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-    if (!url || !publishableKey || !serviceRoleKey) {
+    if (!url || !serviceRoleKey) {
       console.error("create-teacher: required Supabase environment is missing");
       return json({ error: "Серверийн Supabase тохиргоо дутуу байна." }, 503);
     }
@@ -27,14 +26,17 @@ Deno.serve(async (req: Request) => {
     const token = authorization.replace(/^Bearer\s+/i, "").trim();
     if (!token) return json({ error: "Нэвтрэх эрх шаардлагатай." }, 401);
 
-    const caller = createClient(url, publishableKey, {
-      global: { headers: { Authorization: "Bearer " + token } },
+    // Use the server-only service key for the Auth lookup, but validate the
+    // caller's bearer token and enforce the caller's own active admin profile.
+    const admin = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data: authData, error: authError } = await caller.auth.getUser(token);
-    if (authError || !authData.user) return json({ error: "Нэвтрэлт хүчингүй байна. Дахин нэвтэрнэ үү." }, 401);
+    const { data: authData, error: authError } = await admin.auth.getUser(token);
+    if (authError || !authData.user) {
+      return json({ error: "Нэвтрэлт хүчингүй эсвэл хугацаа дууссан байна. Дахин нэвтэрнэ үү." }, 401);
+    }
 
-    const { data: adminProfile, error: profileError } = await caller
+    const { data: adminProfile, error: profileError } = await admin
       .from("profiles").select("id,role,active").eq("id", authData.user.id).single();
     if (profileError || adminProfile?.role !== "admin" || adminProfile?.active !== true) {
       return json({ error: "Зөвхөн идэвхтэй админ багшийн бүртгэл үүсгэх эрхтэй." }, 403);
@@ -53,10 +55,6 @@ Deno.serve(async (req: Request) => {
         password.length < 8 || password.length > 72) {
       return json({ error: "Нэр, email эсвэл нууц үг шаардлага хангахгүй байна." }, 400);
     }
-
-    const admin = createClient(url, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
 
     if (classIds.length) {
       const { data: classes, error: classError } = await admin
