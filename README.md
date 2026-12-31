@@ -8,13 +8,15 @@ GitHub Pages: https://irts01.github.io/test00/
 - **Supabase SDK:** browser болон Edge Function дээр `2.121.0` хувилбарыг тогтоосон.
 - **Authentication:** Supabase Auth, email/password.
 - **Database:** Supabase PostgreSQL; бүх `public` хүснэгт RLS хамгаалалттай.
-- **AI:** Supabase Edge Function `attendance-ai`, Gemini `gemini-3.5-flash-lite`.
-- **AI access:** зөвхөн идэвхтэй `admin` болон `teacher` хэрэглэгч; Edge Function JWT шалгана (`verify_jwt=true`).
+- **AI:** Supabase Edge Function `attendance-ai`, Gemini API.
+- **Багшийн бүртгэл:** Supabase Edge Function `create-teacher`; зөвхөн идэвхтэй админ ажиллуулна.
+- **Багш устгах:** Supabase Edge Function `delete-teacher`; зөвхөн идэвхтэй админ ажиллуулна.
 - **Firebase:** frontend/backend-ээс Firebase SDK, Auth, Realtime Database ашиглахгүй. Шинэ Supabase өгөгдлийн сан хоосноос эхэлсэн.
 
 ## Хэрэглэгч ба эрх
 
-- Шинээр бүртгүүлсэн хэрэглэгчийн role нь `teacher`, active нь `false`; админ зөвшөөрсний дараа нэвтэрнэ.
+- Шинээр өөрөө бүртгүүлсэн хэрэглэгчийн role нь `teacher`, active нь `false`; админ зөвшөөрсний дараа нэвтэрнэ.
+- Админ багшийг шууд үүсгэхдээ email баталгаажсан төлөвтэй Auth хэрэглэгч үүсгэж, профайлыг идэвхжүүлэн, сонгосон ангид онооно. Бүртгэлийн хүсэлтийн имэйл баталгаажуулалт шаардахгүй.
 - Админ анги, сурагч, багш, хүсэлт, ирц болон тайланг удирдана.
 - Багш зөвхөн өөрт оноосон анги, тэдгээрийн сурагч/ирцийн мэдээллийг харна.
 - Багш ирцийг зөвхөн өөрийн хариуцсан ангид, өөрийн хэрэглэгчийн ID-гаар бүртгэнэ.
@@ -26,7 +28,8 @@ Supabase Data API-ийн default мөрийн хязгаарт найдахгү�
 
 - Анги, сурагч, анги-багшийн холбоос, ирц, профайл, бүртгэлийн хүсэлт: хэрэглэгчийн RLS эрхэд харагдах бүх мөрийг pagination-аар уншина.
 - AI: зөвхөн сүүлийн 30 хоногийн ирц, тухайн хэрэглэгчийн RLS-ээр харах боломжтой өгөгдлийг pagination-аар уншина.
-- Админы нэвтрэлтийн болон AI логийн дэлгэц ачааллыг хязгаарлахын тулд тус бүр сүүлийн 200 мөрийг харуулна.
+- Админы нэвтрэлтийн логт хэрэглэгч тус бүрийн хамгийн сүүлийн төхөөрөмж/нэвтрэлтийн мэдээлэл л хадгалагдана.
+- Админы AI лог дэлгэц ачааллыг хязгаарлахын тулд сүүлийн 200 мөрийг харуулна.
 
 ## AI ба сурагчийн мэдээлэл
 
@@ -46,30 +49,36 @@ Supabase Data API-ийн default мөрийн хязгаарт найдахгү�
 
 Supabase Dashboard → Edge Functions → Secrets хэсэгт `GEMINI_API_KEY` нэртэй secret хадгална. Gemini түлхүүрийг GitHub, frontend JavaScript, чат болон олон нийтэд нээлттэй газар оруулахгүй.
 
-Frontend-д зөвхөн Supabase publishable key ашиглана. `service_role`, secret key, Gemini key зэргийг browser кодод байрлуулахгүй.
+Edge Function-уудын орчинд Supabase-ийн `SUPABASE_URL`, `SUPABASE_ANON_KEY` (эсвэл `SUPABASE_PUBLISHABLE_KEY`), `SUPABASE_SERVICE_ROLE_KEY` тохирсон байх ёстой. Эдгээрийн service role болон secret түлхүүрийг browser кодод хэзээ ч байрлуулахгүй. Edge Function JWT шалгалтыг унтрааж болохгүй.
 
 ## Database migration
 
 `supabase/migrations/` дотор schema, Auth, privacy, index болон RLS policy cleanup migration-ууд хадгалагдана.
 
-- `20261231163245_attendance_schema_and_rls.sql`
-- `20261231172405_supabase_auth_role_hardening.sql`
-- `20261231174159_security_and_location_privacy_hardening.sql`
-- `20261231174218_realtime_and_foreign_key_indexes.sql`
-- `20270101030000_pagination_and_rls_policy_cleanup.sql`
-- `20261231194345_enforce_attendance_student_class_match.sql`
-- `20261231194410_index_attendance_student_class_fk.sql`
+1. `20261231163245_attendance_schema_and_rls.sql`
+2. `20261231172405_supabase_auth_role_hardening.sql`
+3. `20261231174159_security_and_location_privacy_hardening.sql`
+4. `20261231174218_realtime_and_foreign_key_indexes.sql`
+5. `20261231194345_enforce_attendance_student_class_match.sql`
+6. `20261231194410_index_attendance_student_class_fk.sql`
+7. `20270101030000_pagination_and_rls_policy_cleanup.sql`
+8. `20270101040000_preserve_attendance_when_teacher_deleted.sql`
+9. `20270101050000_latest_login_per_user.sql`
 
-RLS policy cleanup migration нь админы `ALL` policy-оос үүссэн давхардсан permissive policy-г үйлдэл тус бүрийн дүрмээр салгасан. Дараагийн migration нь `attendance.student_id` болон `attendance.class_id`-ийг нэг сурагчийн бодит ангитай нийлмэл foreign key-ээр холбож, өөр ангийн сурагчийг ирцэд холихыг database түвшинд хориглоно.
+Migration-уудыг Supabase SQL Editor эсвэл Supabase CLI-аар дарааллаар нь нэг удаа ажиллуулна. Хамгийн сүүлийн migration нь хэрэглэгч бүрийн хуучин давхардсан нэвтрэлтийн мөрүүдээс хамгийн сүүлийнхийг үлдээн, `user_id`-д unique index болон өөрийн мөрөө upsert хийх update policy нэмнэ.
+
+## Edge Function deploy
+
+Supabase Dashboard → Edge Functions хэсэгт дараах гурван функцийг нэртэй нь deploy хийнэ:
+
+- `attendance-ai` → `supabase/functions/attendance-ai/index.ts`
+- `create-teacher` → `supabase/functions/create-teacher/index.ts`
+- `delete-teacher` → `supabase/functions/delete-teacher/index.ts`
+
+Бүх функцэд JWT verification идэвхтэй үлдэнэ. `create-teacher` нь Auth хэрэглэгчийг үүсгэхээс өмнө дуудлага хийсэн хэрэглэгчийн хүчинтэй session болон идэвхтэй admin role-ийг шалгана. Бүртгэл/оноолтын алхамд алдаа гарвал шинээр үүсгэсэн Auth хэрэглэгчийг rollback хийж цэвэрлэнэ.
 
 ## Deploy ба шалгалт
 
-- Frontend өөрчлөлт `main` руу нэгтгэгдсэний дараа GitHub Pages шинэчлэгдэнэ.
-- Edge Function-ийг `attendance-ai` нэрээр deploy хийнэ; JWT хамгаалалтыг асаалттай үлдээнэ.
-- Өөрчлөлтийн дараа Database Advisors, Auth, админ/багшийн эрх, 1000-аас олон тест мөртэй pagination-ийг шалгана.
-
-
-### Багшийн бүртгэл устгах
-- Админ `delete-teacher` Edge Function ашиглан багшийн бүртгэлийг бүр мөсөн устгана. Сервер талд идэвхтэй admin эрхийг шалгана.
-- Auth бүртгэл, профайл, ангийн оноолт болон хэрэглэгчийн лог устна. Өмнөх ирцийн мөрүүд, `teacher_name` хадгалагдаж, `teacher_id` NULL болно.
-- Migration: `20270101040000_preserve_attendance_when_teacher_deleted.sql`.
+- Frontend өөрчлөлт `main` руу commit хийгдсэний дараа GitHub Pages шинэчлэгдэнэ.
+- Supabase SQL migration болон Edge Function deploy нь GitHub Pages deploy-оос тусдаа; GitHub commit хийгдлээ гээд Supabase өөрөө шинэчлэгдэхгүй.
+- Өөрчлөлтийн дараа Database Advisors, Auth, админ/багшийн эрх, 1000-аас олон тест мөртэй pagination, нэг хэрэглэгчийн login log upsert-ийг шалгана.
