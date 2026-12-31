@@ -59,9 +59,14 @@ Deno.serve(async (req: Request) => {
     const fullName = typeof body?.full_name === "string" ? body.full_name.trim() : "";
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
     const password = typeof body?.password === "string" ? body.password : "";
-    const classIds = Array.isArray(body?.class_ids)
-      ? [...new Set(body.class_ids.filter((id: unknown): id is string => typeof id === "string" && id.length <= 64))]
-      : [];
+    const classIds: string[] = [];
+    if (Array.isArray(body?.class_ids)) {
+      for (const candidate of body.class_ids as unknown[]) {
+        if (typeof candidate === "string" && candidate.length <= 64 && !classIds.includes(candidate)) {
+          classIds.push(candidate);
+        }
+      }
+    }
 
     if (fullName.length < 2 || fullName.length > 80 ||
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
@@ -107,7 +112,7 @@ Deno.serve(async (req: Request) => {
 
       if (classIds.length) {
         const { error: assignmentError } = await admin.from("class_teachers")
-          .insert(classIds.map((class_id: string) => ({ class_id, teacher_id: userId })));
+          .insert(classIds.map(class_id => ({ class_id, teacher_id: userId })));
         if (assignmentError) throw assignmentError;
       }
 
