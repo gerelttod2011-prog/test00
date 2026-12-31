@@ -60,10 +60,10 @@ Edge Function-уудын орчинд Supabase-ийн `SUPABASE_URL`, `SUPABASE_
 3. `20261231174159_security_and_location_privacy_hardening.sql`
 4. `20261231174218_realtime_and_foreign_key_indexes.sql`
 5. `20261231194345_enforce_attendance_student_class_match.sql`
-6. `20261231194410_index_attendance_student_class_fk.sql`
-7. `20270101030000_pagination_and_rls_policy_cleanup.sql`
-8. `20270101040000_preserve_attendance_when_teacher_deleted.sql`
-9. `20270101050000_latest_login_per_user.sql`
+6. `20261231194434_index_attendance_student_class_fk.sql`
+7. `20261231193809_pagination_and_rls_policy_cleanup.sql`
+8. `20261231194736_preserve_attendance_when_teacher_deleted.sql`
+9. `20261231200309_keep_latest_login_device_per_user.sql`
 
 Migration-уудыг Supabase SQL Editor эсвэл Supabase CLI-аар дарааллаар нь нэг удаа ажиллуулна. Хамгийн сүүлийн migration нь хэрэглэгч бүрийн хуучин давхардсан нэвтрэлтийн мөрүүдээс хамгийн сүүлийнхийг үлдээн, `user_id`-д unique index болон өөрийн мөрөө upsert хийх update policy нэмнэ.
 
