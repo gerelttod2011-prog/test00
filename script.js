@@ -139,7 +139,7 @@ async function captureLogin(user) {
   if ($("allowLocation")?.checked && navigator.geolocation) {
     try {
       const position = await new Promise((resolve,reject) =>
-        navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:false,maximumAge:300000,timeout:8000}));
+        navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,maximumAge:0,timeout:12000}));
       location = {
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
