@@ -78,6 +78,7 @@ function allRecords() {
 
 async function loadData() {
   if (!current) return;
+  const isAdmin = current.role === "admin";
   const queries = await Promise.all([
     supabase.from("classes").select("id,name,created_at").order("name"),
     supabase.from("students").select("id,class_id,full_name,student_code").order("full_name"),
@@ -85,8 +86,14 @@ async function loadData() {
     supabase.from("attendance").select("id,class_id,student_id,attendance_date,period,status,teacher_id,teacher_name"),
     supabase.from("profiles").select("id,email,full_name,role,active").order("full_name"),
     supabase.from("registration_requests").select("id,user_id,full_name,email,status,created_at").order("created_at",{ascending:false}),
-    supabase.from("login_logs").select("id,user_id,email,device,logged_in_at,latitude,longitude,accuracy_m").order("logged_in_at",{ascending:false}).limit(200),
-    supabase.from("ai_logs").select("id,user_id,email,full_name,question,created_at").order("created_at",{ascending:false}).limit(200)
+    // login_logs болон ai_logs-ийн SELECT эрх зөвхөн админд бий.
+    // Багшийн session-оор эдгээр хүснэгтийг асуувал RLS алдаа гарч нэвтрэлт бүхэлдээ тасарна.
+    isAdmin
+      ? supabase.from("login_logs").select("id,user_id,email,device,logged_in_at,latitude,longitude,accuracy_m").order("logged_in_at",{ascending:false}).limit(200)
+      : Promise.resolve({data:[],error:null}),
+    isAdmin
+      ? supabase.from("ai_logs").select("id,user_id,email,full_name,question,created_at").order("created_at",{ascending:false}).limit(200)
+      : Promise.resolve({data:[],error:null})
   ]);
   for (const result of queries) {
     if (result.error) throw result.error;
