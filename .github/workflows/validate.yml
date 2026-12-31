@@ -14,6 +14,11 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --input-type=module --check < script.js
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Function
+        run: deno check supabase/functions/attendance-ai/index.ts
       - name: Ensure Firebase SDK is absent from frontend
         run: |
           if grep -Eiq 'firebase(app|database|auth|initializeApp|io)' index.html script.js; then
