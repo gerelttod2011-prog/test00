@@ -497,6 +497,7 @@ function showAiProposal(box,proposal,uid,question) {
 window.sendAiMessage = async () => {
   const input=$("aiInput"), button=$("aiSendBtn"), box=$("aiChatBox"), question=input.value.trim();
   if (!question || !current) return;
+  if (!$("aiDataConsent")?.checked) { alert("AI ашиглахын өмнө өгөгдөл Google Gemini-д боловсруулагдахыг зөвшөөрөх шаардлагатай."); return; }
   const uid=current.id;
   box.insertAdjacentHTML("beforeend",aiQuestionHtml(question));
   input.value=""; input.disabled=button.disabled=true;
@@ -504,7 +505,7 @@ window.sendAiMessage = async () => {
   answer.style.marginTop="8px"; answer.textContent="AI бодож байна...";
   box.appendChild(answer);
   try {
-    const {data,error}=await supabase.functions.invoke("attendance-ai",{body:{question,history:aiHistory}});
+    const {data,error}=await supabase.functions.invoke("attendance-ai",{body:{question,history:aiHistory,dataConsent:true}});
     if(error) throw error;
     if(current?.id!==uid) return;
     if(data?.type==="proposal" && data.proposal) {
