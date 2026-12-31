@@ -31,6 +31,16 @@ jobs:
           grep -q 'id="aiDataConsent"' index.html
           grep -q 'aiDataConsent.*checked' script.js
           grep -q 'body?.dataConsent !== true' supabase/functions/attendance-ai/index.ts
+          grep -q 'roster.length < 5' supabase/functions/attendance-ai/index.ts
+          grep -q 'studentCount: roster.length' supabase/functions/attendance-ai/index.ts
+          if grep -Eq 'recentAttendance|RECENT_CHAT|ai_logs.*insert|student: students.find' supabase/functions/attendance-ai/index.ts; then
+            echo "Identifiable attendance context or AI chat logging found"
+            exit 1
+          fi
+          if grep -Eq 'showAiProposal|history:aiHistory' script.js; then
+            echo "Frontend still sends chat history or supports AI attendance proposals"
+            exit 1
+          fi
       - name: Check security migration is present
         run: |
           test -f supabase/migrations/20270101010000_security_and_attendance_integrity.sql
