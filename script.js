@@ -518,8 +518,16 @@ window.sendAiMessage = async () => {
       saveAiHistory(question,reply);
     }
   } catch(error) {
-    answer.textContent="AI үйлчилгээ түр боломжгүй байна. Тохиргоо болон интернетээ шалгана уу.";
-    console.error("AI:",error);
+    let detail = error?.message || "Тодорхойгүй алдаа";
+    try {
+      const response = error?.context;
+      if (response && typeof response.clone === "function") {
+        const payload = await response.clone().json();
+        detail = payload?.error || payload?.message || detail;
+      }
+    } catch {}
+    answer.textContent = "AI алдаа: " + detail;
+    console.error("AI:", error);
   } finally {
     input.disabled=button.disabled=false; input.focus(); box.scrollTop=box.scrollHeight;
   }
