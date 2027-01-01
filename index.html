@@ -27,14 +27,14 @@
     <p id="dbStatus">Supabase өгөгдлийн сантай холбогдож байна...</p>
 
     <div class="login-methods" role="group" aria-label="Нэвтрэх арга" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0;">
-      <button id="faceMethodBtn" type="button" class="secondary" aria-pressed="false" onclick="chooseLoginMethod('face')">📷 Нүүр танилт</button>
+      <button id="faceMethodBtn" type="button" class="secondary" aria-pressed="false" onclick="chooseLoginMethod('face')">📱 Төхөөрөмжийн хамгаалалт</button>
       <button id="passwordMethodBtn" type="button" aria-pressed="true" onclick="chooseLoginMethod('password')">🔑 Нууц үг</button>
     </div>
 
     <section id="faceLoginPanel" hidden aria-live="polite">
-      <h3>Нүүр танилтаар нэвтрэх</h3>
-      <p>Нүүр танилтын серверийн баталгаажуулалт болон хуурамч зураг/бичлэгээс хамгаалах шалгалт бүрэн дуусаагүй байна.</p>
-      <p><strong>Одоогоор нүүр танилтаар нэвтрэхийг идэвхжүүлээгүй.</strong> Бүртгэлтэй багш, админ нууц үгээр нэвтэрнэ үү. Энэ хэсэг нь нүүрний зураг цуглуулахгүй, камер асаахгүй.</p>
+      <h3>Төхөөрөмжийн хамгаалалт</h3>
+      <p><strong>Камерын нүүр танилт идэвхгүй.</strong> Ажилтан email, нууц үгээр нэвтэрсний дараа өөрийн төхөөрөмжийн passkey хамгаалалтыг тохируулж болно.</p>
+      <p>Төхөөрөмж дэмжвэл нүүр, хурууны хээ эсвэл PIN-ээр тухайн төхөөрөмж дээр баталгаажуулна. Нүүрний зураг, биометрийн загвар серверт илгээгдэхгүй. Энэ нь сурагчдыг нүүрээр таних систем биш.</p>
       <button type="button" class="secondary" onclick="chooseLoginMethod('password')">Нууц үгээр нэвтрэх</button>
     </section>
 
