@@ -12,7 +12,7 @@ h1{font-size:23px}.muted{color:var(--muted);font-size:14px}
 .warning{border-left:4px solid #e0a33b;padding:10px 13px;background:#292012;border-radius:8px}
 video{width:100%;max-height:420px;background:#000;border-radius:10px;transform:scaleX(-1)}
 input,button{width:100%;padding:12px;margin:7px 0;border-radius:8px;border:1px solid var(--line);font-size:16px}
-input{background:#222;color:white}button{background:var(--blue);color:white;border:0;font-weight:bold;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+input{background:#222;color:white}.consent{display:flex;align-items:flex-start;gap:10px;font-size:14px;color:#ddd;margin:14px 0}.consent input{width:auto;margin:4px 0;flex:0 0 auto}button{background:var(--blue);color:white;border:0;font-weight:bold;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.status{padding:12px;border-radius:8px;background:#222;white-space:pre-wrap}
 @media(max-width:540px){body{padding:10px}.row{grid-template-columns:1fr}}
 </style>
@@ -23,6 +23,7 @@ input{background:#222;color:white}button{background:var(--blue);color:white;bord
 <div class="panel">
  <div class="warning"><strong>Анхаар:</strong> Энэ нь зөвхөн камерын илрүүлэлт ба тухайн хөтчийн санах ойд түр хадгалсан дүрслэлийн харьцуулалтын туршилт. Үндсэн системд нэвтрэх эрх өгөхгүй. Нүүрний зураг, дүрслэлийг серверт илгээхгүй, хадгалахгүй. Бодит багшийн мэдээлэл ашиглах бол тухайн хүнээс урьдчилан, тусад нь зөвшөөрөл ав.</div>
  <p id="status" class="status" role="status">Загваруудыг ачаалахад бэлэн.</p>
+ <label class="consent"><input id="consent" type="checkbox"> Би камер ашиглах болон зөвхөн энэ хөтөчид түр танилтын загвар үүсгэх талаар оролцогчид тайлбарлаж, түүний тусгай зөвшөөрлийг авсан.</label>
  <video id="camera" autoplay muted playsinline></video>
  <div class="row">
   <button id="start">1. Камер асаах</button>
@@ -74,6 +75,7 @@ function rebuildMatcher(){
  matcher=samples.length?new faceapi.FaceMatcher(samples.map(x=>new faceapi.LabeledFaceDescriptors(x.name,[x.descriptor])),.48):null;
 }
 startBtn.addEventListener("click",async()=>{
+ if(!document.querySelector("#consent").checked){status("Камер асаахаас өмнө оролцогчийн тусгай зөвшөөрлийг баталгаажуул.");return}
  startBtn.disabled=true;
  try{
   await loadModels();
@@ -81,11 +83,12 @@ startBtn.addEventListener("click",async()=>{
   video.srcObject=stream;await video.play();
   enrollBtn.disabled=false;recognizeBtn.disabled=false;stopBtn.disabled=false;
   status("Камер аслаа. Зөвшөөрөлтэй туршилтын хүнээ бүртгэж болно.");
- }catch(e){status("Камер/загвар ачаалж чадсангүй: "+(e.message||e));startBtn.disabled=false}
+ }catch(e){stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;status("Камер/загвар ачаалж чадсангүй: "+(e.message||e));startBtn.disabled=false}
 });
 stopBtn.addEventListener("click",()=>{
  stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
  enrollBtn.disabled=true;recognizeBtn.disabled=true;stopBtn.disabled=true;startBtn.disabled=false;
+ samples=[];matcher=null;result("Камер унтарсан. Түр бүртгэлүүдийг санах ойгоос цэвэрлэлээ.");
  status("Камер унтарсан.");
 });
 enrollBtn.addEventListener("click",async()=>{
@@ -109,6 +112,6 @@ recognizeBtn.addEventListener("click",async()=>{
  finally{recognizeBtn.disabled=false}
 });
 document.querySelector("#clear").addEventListener("click",()=>{samples=[];matcher=null;result("Түр бүртгэлүүд цэвэрлэгдлээ.")});
-window.addEventListener("pagehide",()=>stream?.getTracks().forEach(t=>t.stop()));
+window.addEventListener("pagehide",()=>{stream?.getTracks().forEach(t=>t.stop());stream=null;samples=[];matcher=null;});
 </script>
 </body></html>
