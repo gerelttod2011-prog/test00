@@ -1,0 +1,29 @@
+name: Validate MCP server
+
+on:
+  pull_request:
+    paths:
+      - "mcp-server/**"
+      - ".github/workflows/python-security.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mcp-server/**"
+      - ".github/workflows/python-security.yml"
+
+jobs:
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r mcp-server/requirements.txt
+      - name: Compile Python source
+        working-directory: mcp-server
+        run: python -m py_compile main.py test_security.py
+      - name: Run security unit tests
+        working-directory: mcp-server
+        run: python -m unittest -v test_security.py
