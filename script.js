@@ -208,8 +208,6 @@ function renderUserInfo() {
   if (!current) return;
   $("userInfo").innerHTML =
     '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
-    '<button class="smallbtn secondary" onclick="setupStaffPasskey()">🔐 ' + (hasStaffPasskey ? 'Нэмэлт төхөөрөмж (' + staffPasskeyCount + '/5)' : 'Биометр тохируулах') + '</button>' +
-    (hasStaffPasskey ? '<button class="smallbtn danger" onclick="removeStaffPasskey()">Бүх төхөөрөмж устгах</button>' : '') +
     '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
 }
 
@@ -296,7 +294,6 @@ async function loadCurrentUser(session) {
       return;
     }
     current = { id:profile.id, email:profile.email, name:profile.full_name, role:profile.role };
-    await requireStaffPasskey(current.id);
     await loadData();
     $("appView").classList.remove("hidden");
     $("loginView").classList.add("hidden");
