@@ -207,25 +207,18 @@ async function webAuthnBrowser() {
 function renderUserInfo() {
   if (!current) return;
   const passkeyControl = hasStaffPasskey
-    ? '<button class="smallbtn secondary" onclick="removeStaffPasskey()">Төхөөрөмж салгах</button>'
-    : '<button class="smallbtn secondary" onclick="setupStaffPasskey()">Төхөөрөмж хамгаалалт тохируулах</button>';
+    ? '<button class="smallbtn secondary" onclick="testStaffPasskey()">Passkey шалгах</button><button class="smallbtn secondary" onclick="removeStaffPasskey()">Passkey салгах</button>'
+    : '<button class="smallbtn secondary" onclick="setupStaffPasskey()">Passkey тохируулах</button>';
   $("userInfo").innerHTML =
     '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
     passkeyControl +
     '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
 }
 
-async function requireStaffPasskey(userId) {
+async function loadStaffPasskeyStatus() {
   const status = await staffPasskeyRequest("status");
   hasStaffPasskey = status?.hasPasskey === true;
   staffPasskeyCount = Number(status?.count || 0);
-  if (!hasStaffPasskey || passkeyVerifiedUserId === userId) return;
-  const browser = await webAuthnBrowser();
-  const { options } = await staffPasskeyRequest("auth-options");
-  const response = await browser.startAuthentication({ optionsJSON: options });
-  const result = await staffPasskeyRequest("auth-verify", { response });
-  if (!result?.verified) throw new Error("Төхөөрөмжийн баталгаажуулалт амжилтгүй.");
-  passkeyVerifiedUserId = userId;
 }
 
 window.setupStaffPasskey = async function() {
@@ -250,6 +243,20 @@ window.setupStaffPasskey = async function() {
   } catch (error) {
     console.error("Passkey registration:", error);
     alert("Төхөөрөмж тохируулж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
+  }
+};
+
+window.testStaffPasskey = async function() {
+  if (!current || !hasStaffPasskey) return;
+  try {
+    const browser = await webAuthnBrowser();
+    const { options } = await staffPasskeyRequest("auth-options");
+    const response = await browser.startAuthentication({ optionsJSON: options });
+    const result = await staffPasskeyRequest("auth-verify", { response });
+    if (!result?.verified) throw new Error("Төхөөрөмжийн баталгаажуулалт амжилтгүй.");
+    alert("Төхөөрөмжийн passkey шалгалт амжилттай.");
+  } catch (error) {
+    alert("Passkey шалгаж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
   }
 };
 
@@ -297,8 +304,8 @@ async function loadCurrentUser(session) {
       await supabase.auth.signOut();
       return;
     }
-    // Хэрэв ажилтан passkey бүртгүүлсэн бол нэвтрэх бүрд төхөөрөмжөөр давхар баталгаажуулна.
-    await requireStaffPasskey(profile.id);
+    // Passkey сайн дурын нэмэлт хамгаалалт; recovery бүрэн болох хүртэл нэвтрэлтийг түгжихгүй.
+    await loadStaffPasskeyStatus();
     current = { id:profile.id, email:profile.email, name:profile.full_name, role:profile.role };
     await loadData();
     $("appView").classList.remove("hidden");
