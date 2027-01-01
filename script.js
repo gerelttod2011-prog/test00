@@ -540,17 +540,145 @@ function render() {
   const banner = statusMsg ? '<div id="flashBox" class="toast">✅ ' + esc(statusMsg) + '</div>' : "";
   $("content").innerHTML = banner + (pages[activeTab] ? pages[activeTab]() : "");
 }
+
+const FACE_API_BASE = "https://attendance-mcp.onrender.com";
+const FACE_MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights";
+let faceDemoStream = null;
+let faceModelsReady = false;
+
+async function ensureFaceModels() {
+  if (faceModelsReady) return;
+  if (!window.faceapi) throw new Error("Нүүр таних сан ачаалагдсангүй. Интернэт холболтоо шалгана уу.");
+  const status = $("faceDemoStatus");
+  if (status) status.textContent = "Нүүр таних загваруудыг татаж байна...";
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
+    faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL),
+    faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL)
+  ]);
+  faceModelsReady = true;
+}
+async function startFaceDemoCamera() {
+  const video = $("faceDemoVideo");
+  const status = $("faceDemoStatus");
+  if (!video) throw new Error("Камерын хэсэг олдсонгүй. Хуудсаа дахин ачаална уу.");
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("HTTPS дэмждэг камер шаардлагатай.");
+  if (faceDemoStream) faceDemoStream.getTracks().forEach(track => track.stop());
+  faceDemoStream = await navigator.mediaDevices.getUserMedia({
+    audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }
+  });
+  video.srcObject = faceDemoStream;
+  await video.play();
+  if (status) status.textContent = "Камер асаалттай. Нүүрээ хүрээний төвд байрлуул.";
+}
+function stopFaceDemoCamera() {
+  if (faceDemoStream) faceDemoStream.getTracks().forEach(track => track.stop());
+  faceDemoStream = null;
+  const video = $("faceDemoVideo");
+  if (video) video.srcObject = null;
+}
+async function captureFaceDescriptor() {
+  await ensureFaceModels();
+  const video = $("faceDemoVideo");
+  if (!video || !faceDemoStream || video.readyState < 2) {
+    throw new Error("Эхлээд камерыг асааж, дүрс гарсныг хүлээнэ үү.");
+  }
+  const result = await faceapi
+    .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.55 }))
+    .withFaceLandmarks()
+    .withFaceDescriptor();
+  if (!result) throw new Error("Нүүр илэрсэнгүй. Гэрэл сайтай газар нүүрээ камер луу харуул.");
+  return Array.from(result.descriptor);
+}
+async function sendFaceDescriptor(path, descriptor) {
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!session?.access_token) throw new Error("Эхлээд нууц үгээр өөрийн аккаунтад нэвтэрнэ үү.");
+  const response = await fetch(FACE_API_BASE + path, {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + session.access_token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ descriptor })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result.ok !== true) {
+    throw new Error(result.error || "Нүүрний серверийн хүсэлт амжилтгүй.");
+  }
+  return result;
+}
+window.enrollCameraFace = async function() {
+  const status = $("faceDemoStatus");
+  const enroll = $("faceEnrollBtn");
+  try {
+    if (!current || !["admin","teacher"].includes(current.role)) {
+      throw new Error("Зөвхөн нэвтэрсэн багш, админ нүүрээ бүртгүүлнэ.");
+    }
+    enroll.disabled = true;
+    status.textContent = "Нүүрний дүрслэл үүсгэж байна...";
+    const descriptor = await captureFaceDescriptor();
+    await sendFaceDescriptor("/face/enroll", descriptor);
+    status.textContent = "✅ Таны нүүрний тоон дүрслэл серверт хадгалагдлаа. Зураг хадгалаагүй.";
+  } catch (error) {
+    status.textContent = error.message || "Нүүр бүртгэхэд алдаа гарлаа.";
+  } finally {
+    if (enroll) enroll.disabled = false;
+  }
+};
+window.verifyCameraFace = async function() {
+  const status = $("faceDemoStatus");
+  const verify = $("faceVerifyBtn");
+  try {
+    if (!current) throw new Error("Эхлээд аккаунтаараа нэвтэрнэ үү.");
+    verify.disabled = true;
+    status.textContent = "Сервертэй нүүрний дүрслэл тулгаж байна...";
+    const descriptor = await captureFaceDescriptor();
+    const result = await sendFaceDescriptor("/face/verify", descriptor);
+    status.textContent = result.matched
+      ? "✅ Нүүрний дүрслэл таарлаа. Зай: " + result.distance
+      : "❌ Нүүрний дүрслэл таарсангүй. Зай: " + result.distance;
+  } catch (error) {
+    status.textContent = error.message || "Нүүр шалгахад алдаа гарлаа.";
+  } finally {
+    if (verify) verify.disabled = false;
+  }
+};
+window.startFaceDemoCamera = async function() {
+  const button = $("faceCameraStartBtn");
+  const status = $("faceDemoStatus");
+  try {
+    if (button) button.disabled = true;
+    await startFaceDemoCamera();
+    await ensureFaceModels();
+    if (status) status.textContent = "Камер бэлэн. Өөрийн нүүрийг төвд байрлуул.";
+  } catch (error) {
+    if (status) status.textContent = error.message || "Камер асаахад алдаа гарлаа.";
+  } finally {
+    if (button) button.disabled = false;
+  }
+};
+
 function dashboard() {
   const totalStudents = Object.values(db.students).reduce((n, group) => n + Object.keys(group).length, 0);
   const cards = [["Нийт анги",classList().length],["Нийт сурагч",totalStudents],["Нийт багш",teachers().length],["Ирцийн бүртгэл",allRecords().length]];
   const passkeyPanel = '<div class="panel" style="margin-top:16px;border-left:4px solid #2563eb;">' +
-    '<h2>🔐 Нүүр / хурууны хээний баталгаажуулалт бүртгүүлэх</h2>' +
-    '<p>Энэ төхөөрөмжийн Passkey-г бүртгүүлнэ. Төхөөрөмж дэмждэг бол Face ID, хурууны хээ эсвэл PIN-ээр баталгаажуулна. Камерын зураг болон нүүрний дүрсийн загвар манай серверт хадгалагдахгүй.</p>' +
-    '<p><strong>Бүртгэсэн Passkey:</strong> ' + staffPasskeyCount + '</p>' +
+    '<h2>📸 Серверийн нүүр танилтын туршилт</h2>' +
+    '<p>Зөвхөн өөрийн нүүрийг бүртгүүл. Камерын зураг сервер рүү илгээгдэхгүй; 128 хэмжээст тоон дүрслэл хадгалагдана. Нэвтрэх эрхийг дангаар олгохгүй, энэ нь нэвтэрсэн аккаунтын demo шалгалт юм.</p>' +
+    '<video id="faceDemoVideo" autoplay muted playsinline style="display:block;width:100%;max-width:420px;min-height:200px;max-height:320px;object-fit:cover;background:#111827;border-radius:12px;margin:10px auto;"></video>' +
+    '<p id="faceDemoStatus" class="muted" role="status">Камер асаагаагүй байна.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+    '<button id="faceCameraStartBtn" type="button" onclick="startFaceDemoCamera()">📷 Камер асаах</button>' +
+    '<button type="button" class="secondary" onclick="enrollCameraFace()">Нүүр бүртгэх</button>' +
+    '<button type="button" onclick="verifyCameraFace()">Нүүр тулгах</button>' +
+    '<button type="button" class="secondary" onclick="stopFaceDemoCamera()">Камер унтраах</button>' +
+    '</div><hr>' +
+    '<h3>🔐 Төхөөрөмжийн Passkey</h3>' +
+    '<p>Бүртгэсэн Passkey: ' + staffPasskeyCount + '</p>' +
     (hasStaffPasskey
-      ? '<p style="color:#15803d;">✅ Энэ хэрэглэгчид Passkey бүртгэлтэй байна.</p><button type="button" class="secondary" onclick="removeStaffPasskey()">Passkey салгах</button>'
-      : '<p class="muted">Одоогоор Passkey бүртгээгүй байна.</p><button type="button" onclick="setupStaffPasskey()">📸 Төхөөрөмжийн Face ID / биометр бүртгүүлэх</button>') +
-    '<p class="muted" style="font-size:0.9em;">Зөвхөн өөрийн ашигладаг, хамгаалалттай төхөөрөмж дээр бүртгүүл. Нууц үгээр нэвтэрсэн байх шаардлагатай.</p>' +
+      ? '<p style="color:#15803d;">✅ Passkey бүртгэлтэй байна.</p><button type="button" class="secondary" onclick="removeStaffPasskey()">Passkey салгах</button>'
+      : '<button type="button" onclick="setupStaffPasskey()">Passkey бүртгүүлэх</button>') +
+    '<p class="muted">Нүүр танилтын demo нь passkey-г орлохгүй.</p>' +
     '</div>';
   return '<div class="grid">' + cards.map(([name,n]) =>
     '<div class="card"><div class="muted">' + name + '</div><h2>' + n + '</h2></div>'
