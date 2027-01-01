@@ -190,16 +190,13 @@ def get_attendance_summary(
         if class_id and class_id not in class_by_id:
             return {"error": "The selected class is not visible to this account.", "status": 403}
 
+        # PostgREST's and= filter applies both bounds to the same date column.
         params = {
             "select": "class_id,attendance_date,period,status",
-            "attendance_date": f"gte.{start.isoformat()}",
+            "and": f"(attendance_date.gte.{start.isoformat()},attendance_date.lte.{end.isoformat()})",
             "order": "attendance_date.asc",
             "limit": "500",
         }
-        params["attendance_date"] = f"gte.{start.isoformat()}"
-        # PostgREST supports separate lower/upper filters on the same date column.
-        params["attendance_date"] = f"gte.{start.isoformat()}"
-        params["and"] = f"(attendance_date.lte.{end.isoformat()})"
         if class_id:
             params["class_id"] = f"eq.{class_id}"
 
