@@ -158,13 +158,57 @@ function getRequiredLocation() {
         const messages = {
           1: "GPS байршлын зөвшөөрөл өгөөгүй тул нэвтэрч болохгүй. Хөтчийн тохиргоогоор байршлыг зөвшөөрөөд дахин оролдоно уу.",
           2: "GPS байршил тодорхойлогдсонгүй. GPS-ээ асааж дахин оролдоно уу.",
-          3: "GPS байршил авах хугацаа дууслаа. Дахин оролдоно уу."
+          3: "GPS байршил 5 секундэд тодорхойлогдсонгүй. GPS-ээ асаасан эсэхээ шалгаад дахин оролдоно уу."
         };
         reject(new Error(messages[error.code] || "GPS байршил авч чадсангүй."));
       },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }
     );
   });
+}
+
+let gpsWatchId = null;
+let gpsFailures = 0;
+let gpsPermission = null;
+function stopGpsWatch() {
+  if (gpsWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatchId);
+  gpsWatchId = null;
+  gpsFailures = 0;
+  if (gpsPermission) gpsPermission.onchange = null;
+  gpsPermission = null;
+}
+async function gpsLostLogout(message) {
+  if (!current) return;
+  pendingAuthMessage = message;
+  stopGpsWatch();
+  await supabase.auth.signOut();
+}
+// Зөвхөн GPS асаалттай эсэхийг шалгана: координат хадгалахгүй, серверт илгээхгүй.
+function startGpsWatch() {
+  stopGpsWatch();
+  if (!navigator.geolocation) return;
+  gpsWatchId = navigator.geolocation.watchPosition(
+    () => { gpsFailures = 0; },
+    error => {
+      if (error.code === 1) {
+        gpsLostLogout("GPS байршлын зөвшөөрөл хасагдсан тул системээс гарлаа. Дахин нэвтэрнэ үү.");
+        return;
+      }
+      gpsFailures += 1;
+      if (gpsFailures >= 3) {
+        gpsLostLogout("GPS унтарсан эсвэл тодорхойлогдохоо больсон тул системээс гарлаа. GPS-ээ асааж дахин нэвтэрнэ үү.");
+      }
+    },
+    { enableHighAccuracy: true, maximumAge: 10000, timeout: 10000 }
+  );
+  if (navigator.permissions?.query) {
+    navigator.permissions.query({ name: "geolocation" }).then(status => {
+      gpsPermission = status;
+      status.onchange = () => {
+        if (status.state === "denied") gpsLostLogout("GPS байршлын зөвшөөрөл хасагдсан тул системээс гарлаа. Дахин нэвтэрнэ үү.");
+      };
+    }).catch(() => {});
+  }
 }
 
 async function captureLogin(user, location = {}) {
@@ -291,6 +335,7 @@ async function loadCurrentUser(session) {
     current = null;
     db = { classes:{}, students:{}, attendance:{}, profiles:{}, classTeachers:[], requests:[], loginLogs:[], aiLogs:[] };
     stopRealtime();
+    stopGpsWatch();
     hasStaffPasskey = false;
     staffPasskeyCount = 0;
     passkeyVerifiedUserId = "";
@@ -328,6 +373,7 @@ async function loadCurrentUser(session) {
     renderAiHistory();
     buildTabs();
     subscribeRealtime();
+    startGpsWatch();
   } catch (error) {
     console.error(error);
     pendingAuthMessage = error?.message || "Нэвтрэлт эсвэл төхөөрөмжийн баталгаажуулалт амжилтгүй. Дахин оролдоно уу.";
