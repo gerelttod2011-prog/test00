@@ -27,13 +27,13 @@
     <p id="dbStatus">Supabase өгөгдлийн сантай холбогдож байна...</p>
 
     <div class="login-methods" role="group" aria-label="Нэвтрэх арга" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0;">
-      <button id="faceMethodBtn" type="button" class="secondary" aria-pressed="false" onclick="chooseLoginMethod('face')">📸 Камер / Passkey</button>
+      <button id="faceMethodBtn" type="button" class="secondary" aria-pressed="false" onclick="chooseLoginMethod('face')">📷 Камер шалгах</button>
       <button id="passwordMethodBtn" type="button" aria-pressed="true" onclick="chooseLoginMethod('password')">🔑 Нууц үг</button>
     </div>
 
     <section id="faceLoginPanel" hidden aria-live="polite">
       <h3>📸 Камерын хэсэг</h3>
-      <p>Камерын дүрсийг зөвхөн энэ төхөөрөмж дээр урьдчилан харах зориулалттай. Камерын зураг серверт илгээгдэхгүй, хадгалагдахгүй. Нүүр танилтын серверийн баталгаажуулалт бүрэн холбогдоогүй тул камерын дүрс дангаараа нэвтрэх эрх олгохгүй.</p>
+      <p>Камерын дүрсийг зөвхөн энэ төхөөрөмж дээр урьдчилан харах зориулалттай. Камерын зураг серверт илгээгдэхгүй, хадгалагдахгүй. Энэ камер зөвхөн дүрсийг шалгах зориулалттай бөгөөд нэвтрэх эрх олгохгүй. Нэвтрэхдээ нууц үгийн хэсгийг ашиглана.</p>
       <div style="max-width:440px;margin:12px auto;">
         <video id="staffCameraPreview" autoplay muted playsinline style="display:block;width:100%;min-height:220px;max-height:360px;object-fit:cover;background:#111827;border-radius:12px;border:1px solid #cbd5e1;"></video>
         <p id="cameraStatus" class="muted" role="status">Камер асаагаагүй байна.</p>
@@ -43,11 +43,7 @@
         </div>
       </div>
       <hr>
-      <h3>🔐 Passkey-ээр нэвтрэх</h3>
-      <p>Өмнө нь энэ төхөөрөмж эсвэл password manager дээр бүртгэсэн passkey-гээ ашиглана. Төхөөрөмж Face ID, хурууны хээ эсвэл PIN-ээр өөрөө баталгаажуулна. Биометрийн зураг серверт хадгалагдахгүй.</p>
-      <button id="passkeyLoginBtn" type="button" onclick="loginWithPasskey()">🔐 Passkey-ээр нэвтрэх</button>
-      <button type="button" class="secondary" onclick="chooseLoginMethod('password')">Нууц үгээр нэвтрэх</button>
-      <p class="muted">Эхлээд багш/админ нууц үгээр нэвтэрч өөрийн төхөөрөмжид passkey бүртгүүлсэн байх шаардлагатай.</p>
+      <p class="muted">Энэ камер нь зөвхөн дүрс шалгах туршилт. Нэвтрэх эрхийг зөвхөн нууц үгээр баталгаажуулна.</p>
     </section>
 
     <form id="passwordLoginPanel" onsubmit="event.preventDefault(); login();">
@@ -142,20 +138,24 @@
       stopCamera();
       start.disabled = true;
       status.textContent = "Камерын зөвшөөрөл хүлээж байна...";
-      const constraints = {
-        audio: false,
-        video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } }
-      };
-      try {
-        cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
-      } catch (firstError) {
-        // Зарим Android төхөөрөмж ideal resolution/facingMode хүсэлтийг буруу хэрэгжүүлдэг.
-        if (firstError.name === "NotReadableError" || firstError.name === "OverconstrainedError") {
-          cameraStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-        } else {
-          throw firstError;
+      const attempts = [
+        { audio: false, video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } } },
+        { audio: false, video: { facingMode: { ideal: "user" } } },
+        { audio: false, video: true }
+      ];
+      let lastError;
+      for (let index = 0; index < attempts.length; index += 1) {
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia(attempts[index]);
+          break;
+        } catch (error) {
+          lastError = error;
+          const retryable = ["NotReadableError", "OverconstrainedError", "AbortError"].includes(error.name);
+          if (!retryable || index === attempts.length - 1) throw error;
+          await new Promise(resolve => setTimeout(resolve, 350));
         }
       }
+      if (!cameraStream) throw lastError || new Error("Камерын stream үүссэнгүй.");
       video.srcObject = cameraStream;
       await video.play();
       stop.disabled = false;
