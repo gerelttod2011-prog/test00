@@ -32,6 +32,10 @@ let aiHistory = [];
 let realtimeChannel = null;
 let loading = false;
 let pendingAuthMessage = "";
+let hasStaffPasskey = false;
+let staffPasskeyCount = 0;
+let passkeyVerifiedUserId = "";
+
 
 const TABS = {
   admin: [["dashboard","Хянах самбар"],["classes","Анги"],["students","Сурагч"],["teachers","Багш"],["records","Ирцийн тайлан"],["logins","Нэвтрэлт"],["requests","Хүсэлт"],["ailogs","AI лог"]],
@@ -174,11 +178,102 @@ async function invokeAuthenticatedFunction(name, options) {
   });
 }
 
+
+async function staffPasskeyRequest(action, extra = {}) {
+  const { data, error } = await invokeAuthenticatedFunction("staff-passkeys", {
+    body: { action, ...extra }
+  });
+  if (error) {
+    let message = error.message || "Төхөөрөмжийн баталгаажуулалтын алдаа.";
+    try {
+      const response = error.context;
+      if (response && typeof response.clone === "function") {
+        const payload = await response.clone().json();
+        message = payload?.error || message;
+      }
+    } catch {}
+    throw new Error(message);
+  }
+  return data;
+}
+
+async function webAuthnBrowser() {
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    throw new Error("Энэ төхөөрөмж WebAuthn хамгаалалт дэмжихгүй байна.");
+  }
+  return import("https://esm.sh/@simplewebauthn/browser@14.2.1?bundle");
+}
+
+function renderUserInfo() {
+  if (!current) return;
+  $("userInfo").innerHTML =
+    '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
+    '<button class="smallbtn secondary" onclick="setupStaffPasskey()">🔐 ' + (hasStaffPasskey ? 'Нэмэлт төхөөрөмж (' + staffPasskeyCount + '/5)' : 'Биометр тохируулах') + '</button>' +
+    (hasStaffPasskey ? '<button class="smallbtn danger" onclick="removeStaffPasskey()">Бүх төхөөрөмж устгах</button>' : '') +
+    '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
+}
+
+async function requireStaffPasskey(userId) {
+  const status = await staffPasskeyRequest("status");
+  hasStaffPasskey = status?.hasPasskey === true;
+  staffPasskeyCount = Number(status?.count || 0);
+  if (!hasStaffPasskey || passkeyVerifiedUserId === userId) return;
+  const browser = await webAuthnBrowser();
+  const { options } = await staffPasskeyRequest("auth-options");
+  const response = await browser.startAuthentication({ optionsJSON: options });
+  const result = await staffPasskeyRequest("auth-verify", { response });
+  if (!result?.verified) throw new Error("Төхөөрөмжийн баталгаажуулалт амжилтгүй.");
+  passkeyVerifiedUserId = userId;
+}
+
+window.setupStaffPasskey = async function() {
+  if (!current || staffPasskeyCount >= 5) return;
+  const accepted = confirm(
+    "Төхөөрөмжийн биометрийн нэвтрэлт тохируулах уу? Нүүр/хурууны хээний зураг, биометрийн өгөгдөл серверт илгээгдэхгүй. Төхөөрөмж тань нүүр, хурууны хээ эсвэл төхөөрөмжийн PIN-ээр баталгаажуулж болно. Нийтэд нээлттэй эсвэл бусдын төхөөрөмж дээр бүү бүртгүүлээрэй. Зөвшөөрч байна уу?"
+  );
+  if (!accepted) return;
+  try {
+    const browser = await webAuthnBrowser();
+    const { options } = await staffPasskeyRequest("register-options");
+    const response = await browser.startRegistration({ optionsJSON: options });
+    const result = await staffPasskeyRequest("register-verify", {
+      response, consent: true, consent_version: "2027-01"
+    });
+    if (!result?.verified) throw new Error("Төхөөрөмжийн бүртгэл баталгаажаагүй.");
+    hasStaffPasskey = true;
+    staffPasskeyCount = Math.min(5, staffPasskeyCount + 1);
+    passkeyVerifiedUserId = current.id;
+    renderUserInfo();
+    alert("Төхөөрөмжийн хамгаалалт амжилттай тохирлоо. Дараагийн нэвтрэлтэд төхөөрөмжөөр баталгаажуулна.");
+  } catch (error) {
+    console.error("Passkey registration:", error);
+    alert("Төхөөрөмж тохируулж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
+  }
+};
+
+window.removeStaffPasskey = async function() {
+  if (!current || !hasStaffPasskey) return;
+  if (!confirm("Энэ хэрэглэгчийн бүх төхөөрөмжийн биометрийн нэвтрэлтийн бүртгэлийг устгах уу? Дараагийн удаа email, нууц үгээр нэвтэрнэ.")) return;
+  try {
+    await staffPasskeyRequest("remove");
+    hasStaffPasskey = false;
+    staffPasskeyCount = 0;
+    passkeyVerifiedUserId = "";
+    renderUserInfo();
+    alert("Төхөөрөмжийн бүртгэл устгагдлаа.");
+  } catch (error) {
+    alert("Устгаж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
+  }
+};
+
 async function loadCurrentUser(session) {
   if (!session?.user) {
     current = null;
     db = { classes:{}, students:{}, attendance:{}, profiles:{}, classTeachers:[], requests:[], loginLogs:[], aiLogs:[] };
     stopRealtime();
+    hasStaffPasskey = false;
+    staffPasskeyCount = 0;
+    passkeyVerifiedUserId = "";
     $("appView").classList.add("hidden");
     $("loginView").classList.remove("hidden");
     document.querySelector(".information")?.classList.remove("hidden");
@@ -201,13 +296,12 @@ async function loadCurrentUser(session) {
       return;
     }
     current = { id:profile.id, email:profile.email, name:profile.full_name, role:profile.role };
+    await requireStaffPasskey(current.id);
     await loadData();
     $("appView").classList.remove("hidden");
     $("loginView").classList.add("hidden");
     document.querySelector(".information")?.classList.add("hidden");
-    $("userInfo").innerHTML =
-      '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
-      '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
+    renderUserInfo();
     aiHistory = [];
     try { localStorage.removeItem("aiHistory_" + current.id); } catch {}
     renderAiHistory();
@@ -215,7 +309,8 @@ async function loadCurrentUser(session) {
     subscribeRealtime();
   } catch (error) {
     console.error(error);
-    $("loginError").textContent = "Хэрэглэгчийн мэдээллийг уншиж чадсангүй. Админтай холбогдоно уу.";
+    pendingAuthMessage = error?.message || "Нэвтрэлт эсвэл төхөөрөмжийн баталгаажуулалт амжилтгүй. Дахин оролдоно уу.";
+    $("loginError").textContent = error?.message || "Хэрэглэгчийн мэдээллийг уншиж чадсангүй. Админтай холбогдоно уу.";
     await supabase.auth.signOut();
   } finally {
     loading = false;
