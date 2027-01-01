@@ -271,11 +271,18 @@ function renderUserInfo() {
 }
 
 async function loadStaffPasskeyStatus() {
-  const { data, error } = await supabase.auth.passkey.list();
-  if (error) throw error;
-  const passkeys = Array.isArray(data) ? data : (data?.passkeys || []);
-  staffPasskeyCount = passkeys.length;
-  hasStaffPasskey = staffPasskeyCount > 0;
+  try {
+    const { data, error } = await supabase.auth.passkey.list();
+    if (error) throw error;
+    const passkeys = Array.isArray(data) ? data : (data?.passkeys || []);
+    staffPasskeyCount = passkeys.length;
+    hasStaffPasskey = staffPasskeyCount > 0;
+  } catch (error) {
+    // Passkey тохиргоо Dashboard дээр идэвхжээгүй байсан ч нууц үгийн нэвтрэлтийг хаахгүй.
+    console.warn("Passkey тохиргоо одоогоор боломжгүй:", error?.message || error);
+    staffPasskeyCount = 0;
+    hasStaffPasskey = false;
+  }
 }
 
 window.setupStaffPasskey = async function() {
