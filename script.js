@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.121.0";
 const SUPABASE_URL = "https://bmhieuuohlleemgnqrdn.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_N5OgUuMquFUU9BriUPwonA_dvfMnU6n";
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: true }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, experimental: { passkey: true } }
 });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
@@ -262,7 +262,7 @@ async function webAuthnBrowser() {
 function renderUserInfo() {
   if (!current) return;
   const passkeyControl = hasStaffPasskey
-    ? '<button class="smallbtn secondary" onclick="testStaffPasskey()">Passkey шалгах</button><button class="smallbtn secondary" onclick="removeStaffPasskey()">Passkey салгах</button>'
+    ? '<button class="smallbtn secondary" onclick="removeStaffPasskey()">Passkey салгах (' + staffPasskeyCount + ')</button>'
     : '<button class="smallbtn secondary" onclick="setupStaffPasskey()">Passkey тохируулах</button>';
   $("userInfo").innerHTML =
     '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
@@ -271,62 +271,70 @@ function renderUserInfo() {
 }
 
 async function loadStaffPasskeyStatus() {
-  const status = await staffPasskeyRequest("status");
-  hasStaffPasskey = status?.hasPasskey === true;
-  staffPasskeyCount = Number(status?.count || 0);
+  const { data, error } = await supabase.auth.passkey.list();
+  if (error) throw error;
+  const passkeys = Array.isArray(data) ? data : (data?.passkeys || []);
+  staffPasskeyCount = passkeys.length;
+  hasStaffPasskey = staffPasskeyCount > 0;
 }
 
 window.setupStaffPasskey = async function() {
-  if (!current || staffPasskeyCount >= 5) return;
-  const accepted = confirm(
-    "Төхөөрөмжийн биометрийн нэвтрэлт тохируулах уу? Нүүр/хурууны хээний зураг, биометрийн өгөгдөл серверт илгээгдэхгүй. Төхөөрөмж тань нүүр, хурууны хээ эсвэл төхөөрөмжийн PIN-ээр баталгаажуулж болно. Нийтэд нээлттэй эсвэл бусдын төхөөрөмж дээр бүү бүртгүүлээрэй. Зөвшөөрч байна уу?"
-  );
-  if (!accepted) return;
+  if (!current || staffPasskeyCount >= 10) return;
+  if (!window.PublicKeyCredential || !navigator.credentials) {
+    alert("Энэ хөтөч passkey дэмжихгүй байна. Chrome/Samsung Internet-ээ шинэчилж HTTPS ашиглана уу.");
+    return;
+  }
+  if (!confirm("Энэ төхөөрөмжид passkey бүртгэх үү? Нүүр/хурууны хээний зураг серверт хадгалагдахгүй. Төхөөрөмжийн хамгаалалт (биометр эсвэл PIN) ашиглана. Зөвхөн өөрийн төхөөрөмж дээр бүртгүүлнэ үү.")) return;
   try {
-    const browser = await webAuthnBrowser();
-    const { options } = await staffPasskeyRequest("register-options");
-    const response = await browser.startRegistration({ optionsJSON: options });
-    const result = await staffPasskeyRequest("register-verify", {
-      response, consent: true, consent_version: "2027-01"
-    });
-    if (!result?.verified) throw new Error("Төхөөрөмжийн бүртгэл баталгаажаагүй.");
-    hasStaffPasskey = true;
-    staffPasskeyCount = Math.min(5, staffPasskeyCount + 1);
-    passkeyVerifiedUserId = current.id;
+    const { data, error } = await supabase.auth.registerPasskey();
+    if (error) throw error;
+    await loadStaffPasskeyStatus();
     renderUserInfo();
-    alert("Төхөөрөмжийн хамгаалалт амжилттай тохирлоо. Дараагийн нэвтрэлтэд төхөөрөмжөөр баталгаажуулна.");
+    alert("Passkey амжилттай бүртгэгдлээ. Одоо нэвтрэх дэлгэцийн Passkey сонголтоор нэвтэрч болно.");
   } catch (error) {
     console.error("Passkey registration:", error);
-    alert("Төхөөрөмж тохируулж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
-  }
-};
-
-window.testStaffPasskey = async function() {
-  if (!current || !hasStaffPasskey) return;
-  try {
-    const browser = await webAuthnBrowser();
-    const { options } = await staffPasskeyRequest("auth-options");
-    const response = await browser.startAuthentication({ optionsJSON: options });
-    const result = await staffPasskeyRequest("auth-verify", { response });
-    if (!result?.verified) throw new Error("Төхөөрөмжийн баталгаажуулалт амжилтгүй.");
-    alert("Төхөөрөмжийн passkey шалгалт амжилттай.");
-  } catch (error) {
-    alert("Passkey шалгаж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
+    alert("Passkey бүртгэж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
   }
 };
 
 window.removeStaffPasskey = async function() {
   if (!current || !hasStaffPasskey) return;
-  if (!confirm("Энэ хэрэглэгчийн бүх төхөөрөмжийн биометрийн нэвтрэлтийн бүртгэлийг устгах уу? Дараагийн удаа email, нууц үгээр нэвтэрнэ.")) return;
+  if (!confirm("Энэ хэрэглэгчийн бүртгэсэн бүх passkey-г устгах уу? Дараагийн удаа нууц үгээр нэвтэрч болно.")) return;
   try {
-    await staffPasskeyRequest("remove");
-    hasStaffPasskey = false;
-    staffPasskeyCount = 0;
-    passkeyVerifiedUserId = "";
+    const { data, error } = await supabase.auth.passkey.list();
+    if (error) throw error;
+    const passkeys = Array.isArray(data) ? data : (data?.passkeys || []);
+    for (const passkey of passkeys) {
+      const removed = await supabase.auth.passkey.delete({ passkeyId: passkey.id });
+      if (removed?.error) throw removed.error;
+    }
+    await loadStaffPasskeyStatus();
     renderUserInfo();
-    alert("Төхөөрөмжийн бүртгэл устгагдлаа.");
+    alert("Passkey бүртгэлүүд устгагдлаа.");
   } catch (error) {
-    alert("Устгаж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
+    alert("Passkey устгаж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
+  }
+};
+
+window.loginWithPasskey = async function() {
+  const button = $("passkeyLoginBtn");
+  if (button) button.disabled = true;
+  $("loginError").textContent = "Төхөөрөмжийн passkey баталгаажуулалтыг эхлүүлж байна...";
+  try {
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      throw new Error("Энэ хөтөч passkey дэмжихгүй байна. Chrome/Samsung Internet-ээ шинэчилнэ үү.");
+    }
+    const location = await getRequiredLocation();
+    const { data, error } = await supabase.auth.signInWithPasskey();
+    if (error) throw error;
+    if (!data?.user || !data?.session) throw new Error("Supabase Auth session үүсгэсэнгүй.");
+    await captureLogin(data.user, location);
+    $("loginError").textContent = "Passkey баталгаажлаа. Хэрэглэгчийн эрх шалгаж байна...";
+  } catch (error) {
+    console.error("Passkey sign-in:", error);
+    $("loginError").textContent = "Passkey нэвтрэлт амжилтгүй: " + (error.message || "Дахин оролдоно уу.");
+  } finally {
+    if (button) button.disabled = false;
   }
 };
 
@@ -360,7 +368,7 @@ async function loadCurrentUser(session) {
       await supabase.auth.signOut();
       return;
     }
-    // Passkey сайн дурын нэмэлт хамгаалалт; recovery бүрэн болох хүртэл нэвтрэлтийг түгжихгүй.
+    // Supabase Auth-ийн native passkey бүртгэл (camera face template биш).
     await loadStaffPasskeyStatus();
     current = { id:profile.id, email:profile.email, name:profile.full_name, role:profile.role };
     await loadData();
