@@ -1,100 +1,210 @@
 <!DOCTYPE html>
 <html lang="mn">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Универсал Политехник Коллеж | Сурагчдын ирцийн систем</title>
-  <meta name="description" content="Универсал Политехник Коллежийн сурагчдын ирц бүртгэлийн цахим систем.">
-  <meta name="keywords" content="сурагчдын ирц, онлайн ирц, сургуулийн систем">
-  <meta name="author" content="Hongor">
-  <meta name="robots" content="index, follow">
-  <link rel="canonical" href="https://irts01.github.io/test00/">
-  <link rel="stylesheet" href="style.css?v=4">
-  <meta property="og:title" content="Сурагчдын ирцийн систем">
-  <meta property="og:description" content="Онлайн ирц бүртгэл, хяналтын систем.">
-  <meta property="og:type" content="website">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Царай Таних Систем (Бодит Туршилт)</title>
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; font-family: Arial, sans-serif; background: #10131a; color: white; }
+  .container { max-width: 750px; margin: auto; }
+  h1 { text-align: center; color: #60a5fa; }
+  .camera { position: relative; width: 100%; max-width: 640px; margin: auto; background: #000; border-radius: 12px; overflow: hidden; border: 2px solid #2563eb; }
+  video { width: 100%; display: block; }
+  canvas { position: absolute; top: 0; left: 0; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin: 15px 0; }
+  input { padding: 12px; border-radius: 7px; border: 1px solid #374151; background: #1f2937; color: white; font-size: 15px; }
+  button { padding: 12px 18px; border: none; border-radius: 7px; background: #2563eb; color: white; cursor: pointer; font-weight: bold; font-size: 14px; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  button.green { background: #16a34a; }
+  button.stop { background: #b91c1c; }
+  .result { background: #1e2430; border-radius: 10px; padding: 18px; margin-top: 15px; text-align: center; border: 1px solid #374151; }
+  #status { color: #93c5fd; font-weight: bold; }
+  #matchOutput { font-size: 20px; font-weight: bold; color: #34d399; margin-top: 10px; }
+</style>
 </head>
 <body>
-<header>
-  <div class="header-content">
-    <h1>📘 Универсал Политехник Коллеж · Ирцийн систем</h1>
-    <div id="userInfo"></div>
+
+<div class="container">
+  <h1>Царай Таних Систем (Demo)</h1>
+
+  <div class="camera" id="cameraBox">
+    <video id="video" autoplay muted playsinline></video>
   </div>
-</header>
-<main class="wrap">
-  <section id="loginView" class="panel login">
-    <h2>Системд нэвтрэх</h2>
-    <p id="dbStatus">Supabase өгөгдлийн сантай холбогдож байна...</p>
 
-    <div class="login-methods" role="group" aria-label="Нэвтрэх арга" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0;">
-      <button id="faceMethodBtn" type="button" class="secondary" aria-pressed="false" onclick="chooseLoginMethod('face')">📱 Төхөөрөмжийн хамгаалалт</button>
-      <button id="passwordMethodBtn" type="button" aria-pressed="true" onclick="chooseLoginMethod('password')">🔑 Нууц үг</button>
+  <div class="controls">
+    <button id="startBtn">1. Камер асаах</button>
+    <button id="stopBtn" class="stop" disabled>Камер унтраах</button>
+  </div>
+
+  <div class="result">
+    <p id="status">Камер унтраалттай байна.</p>
+  </div>
+
+  <div class="result">
+    <h3>2. Царай бүртгэх ба Таних</h3>
+    <div class="controls">
+      <input type="text" id="userNameInput" placeholder="Нэрээ бичнэ үү (Ж: Бат)" />
+      <button id="registerBtn" class="green" disabled>Миний царайг бүртгэх</button>
+      <button id="clearBtn" class="stop">Бүртгэл цэвэрлэх</button>
     </div>
+    <p id="registeredList">Бүртгэлтэй хүн: Байхгүй</p>
+    <div id="matchOutput">Танигдаагүй (Бүртгэл хийнэ үү)</div>
+  </div>
+</div>
 
-    <section id="faceLoginPanel" hidden aria-live="polite">
-      <h3>Төхөөрөмжийн хамгаалалт</h3>
-      <p><strong>Камерын нүүр танилт идэвхгүй.</strong> Ажилтан email, нууц үгээр нэвтэрсний дараа өөрийн төхөөрөмжийн passkey хамгаалалтыг тохируулж болно.</p>
-      <p>Төхөөрөмж дэмжвэл нүүр, хурууны хээ эсвэл PIN-ээр тухайн төхөөрөмж дээр баталгаажуулна. Нүүрний зураг, биометрийн загвар серверт илгээгдэхгүй. Энэ нь сурагчдыг нүүрээр таних систем биш.</p>
-      <button type="button" class="secondary" onclick="chooseLoginMethod('password')">Нууц үгээр нэвтрэх</button>
-    </section>
+<script>
+const video = document.getElementById("video");
+const statusText = document.getElementById("status");
+const registeredList = document.getElementById("registeredList");
+const matchOutput = document.getElementById("matchOutput");
+const userNameInput = document.getElementById("userNameInput");
 
-    <form id="passwordLoginPanel" onsubmit="event.preventDefault(); login();">
-      <h3>Нууц үгээр нэвтрэх</h3>
-      <label for="loginUser">Email</label>
-      <input id="loginUser" type="email" placeholder="Email хаягаа оруулна уу" autocomplete="username" required>
-      <label for="loginPass">Нууц үг</label>
-      <input id="loginPass" type="password" placeholder="Нууц үгээ оруулна уу" autocomplete="current-password" required>
-      <small>Нэвтрэхийн тулд төхөөрөмжийн GPS байршлын зөвшөөрөл заавал шаардлагатай. Нэвтрэх үед байршлыг нэг удаа, мөн сүлжээний IP хаягийг тэмдэглэнэ; байршлыг тасралтгүй хадгалахгүй.</small>
-      <button type="submit">Нэвтрэх →</button>
-    </form>
-    <p id="loginError" role="alert"></p>
-    <details>
-      <summary>Бүртгэл үүсгэх</summary>
-      <form onsubmit="event.preventDefault(); register();">
-        <input id="regName" placeholder="Овог нэр" maxlength="80" required>
-        <input id="regEmail" type="email" placeholder="Email" required>
-        <input id="regPass" type="password" placeholder="Шинэ нууц үг (8+)" minlength="8" autocomplete="new-password" required>
-        <button id="regBtn" type="submit">Хүсэлт илгээх</button>
-      </form>
-      <p id="regMsg" role="status"></p>
-    </details>
-    <div class="login-footer">
-      <small>Зөвхөн админаар зөвшөөрөгдсөн хэрэглэгч нэвтрэх боломжтой.</small>
-      <small>Таны мэдээллийг сургуулийн ирцийн системийн зорилгоор ашиглана.</small>
-    </div>
-  </section>
+const startBtn = document.getElementById("startBtn");
+const stopBtn = document.getElementById("stopBtn");
+const registerBtn = document.getElementById("registerBtn");
+const clearBtn = document.getElementById("clearBtn");
 
-  <section id="appView" class="hidden">
-    <nav id="tabs" aria-label="Үндсэн цэс"></nav>
-    <div id="content"></div>
-    <div class="panel" style="margin-top:20px;border-top:3px solid #2563eb;">
-      <h3>✨ AI Туслах (Ирцийн шинжээч)</h3>
-      <p class="muted" style="font-size:0.9em;">Жишээ нь: "Өнөөдөр хэн хэн тасалсан бэ?" эсвэл "Нийт ирцийн хувийг бодоод өгөөч" гэж асуугаарай.</p>
-      <p class="muted">AI ирц өөрчлөх санал гаргаж болно. Багш шалгаж баталгаажуулсны дараа л хадгална.</p>
-      <div id="aiChatBox" style="max-height:250px;overflow-y:auto;padding:10px;background:#f8fafc;border-radius:8px;margin-bottom:10px;border:1px solid #e2e8f0;">
-        <div style="color:#64748b;">Сайн байна уу! Би ирцийн өгөгдөлд тулгуурлан асуултад хариулна.</div>
-      </div>
-      <form onsubmit="event.preventDefault(); sendAiMessage();" style="display:flex;flex-direction:column;gap:8px;">
-        <textarea id="aiInput" rows="2" dir="ltr" placeholder="Асуултаа бичнэ үү..." style="width:100%;padding:12px;font-size:16px;border-radius:9px;" required></textarea>
-        <button id="aiSendBtn" type="submit" style="margin:0;">Илгээх</button>
-        <button type="button" class="danger" onclick="clearAiHistory()" style="margin:0;">🗑 Яриа устгах</button>
-      </form>
-    </div>
-  </section>
+let stream = null;
+let detectionRunning = false;
+let modelsLoaded = false;
 
-  <section class="panel information">
-    <h2>Системийн тухай</h2>
-    <p>Сурагчдын ирцийн систем нь багш нарт сурагчдын өдөр тутмын ирцийг цахимаар бүртгэх, сургуулийн админд бүх ангийн ирцийн мэдээллийг хянах боломж олгодог онлайн систем юм.</p>
-    <div class="grid">
-      <div class="card"><h3>👨‍🏫 Багш</h3><p>Өөрт зөвшөөрөгдсөн ангиудын ирцийг бүртгэнэ.</p></div>
-      <div class="card"><h3>🛡️ Админ</h3><p>Анги, сурагч, багш болон тайланг удирдана.</p></div>
-    </div>
-  </section>
-</main>
-<footer>
-  <p>© 2027 Универсал Политехник Коллеж · Ирцийн систем</p>
-  <small>Онлайн ирц бүртгэл · Монгол улс</small>
-</footer>
-<script type="module" src="script.js?v=36"></script>
+// Бүртгэгдсэн хүмүүсийн царайны жинхэнэ өгөгдлийг хадгалах массив
+let labeledFaceDescriptors = [];
+let faceMatcher = null;
+
+// 1. Царай таних 3 үндсэн AI загварыг ачаалах
+async function loadModels() {
+  const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+    faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+  ]);
+  modelsLoaded = true;
+}
+
+// 2. Камер асаах
+async function startCamera() {
+  try {
+    if (!modelsLoaded) {
+      statusText.textContent = "⏳ AI загваруудыг татаж байна (5-10 сек)...";
+      await loadModels();
+    }
+
+    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    video.srcObject = stream;
+
+    await new Promise(resolve => { video.onloadedmetadata = resolve; });
+    await video.play();
+
+    detectionRunning = true;
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    registerBtn.disabled = false;
+    statusText.textContent = "✅ Камер ажиллаж байна. Царайгаа харуулна уу.";
+
+    runFaceDetectionLoop();
+  } catch (error) {
+    statusText.textContent = "❌ Алдаа: " + error.message;
+  }
+}
+
+// 3. Камераас царай тасралтгүй таних давталт
+async function runFaceDetectionLoop() {
+  if (!detectionRunning) return;
+
+  try {
+    // Царай илрүүлэх + 68 цэг олох + 128 тоон код (Descriptor) гаргах
+    const detections = await faceapi.detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+      .withFaceLandmarks()
+      .withFaceDescriptors();
+
+    if (detections.length > 0) {
+      statusText.textContent = `👤 Царай илэрлээ (${detections.length})`;
+
+      // Хэрэв бүртгэгдсэн хүн байвал тулгаж шалгах
+      if (faceMatcher) {
+        const bestMatch = faceMatcher.findBestMatch(detections[0].descriptor);
+        if (bestMatch.label !== "unknown") {
+          matchOutput.style.color = "#34d399";
+          matchOutput.textContent = `✅ Танигдлаа: ${bestMatch.label} (Зөрүү: ${bestMatch.distance.toFixed(2)})`;
+        } else {
+          matchOutput.style.color = "#f87171";
+          matchOutput.textContent = `❌ Танигдахгүй хүн байна (Зөрүү: ${bestMatch.distance.toFixed(2)})`;
+        }
+      }
+    } else {
+      statusText.textContent = "🔍 Камерт царай харагдахгүй байна...";
+    }
+  } catch (err) {
+    console.error(err);
+  }
+
+  if (detectionRunning) {
+    setTimeout(runFaceDetectionLoop, 400);
+  }
+}
+
+// 4. Камер дээрх бодит царайг бүртгэх
+async function registerRealFace() {
+  const name = userNameInput.value.trim();
+  if (!name) {
+    alert("Эхлээд нэрээ бичнэ үү!");
+    return;
+  }
+
+  statusText.textContent = "⏳ Царайг уншиж байна, хөдөлгөөнгүй харна уу...";
+
+  const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+    .withFaceLandmarks()
+    .withFaceDescriptor();
+
+  if (!detection) {
+    alert("Царай илэрсэнгүй! Гэрэлтэй газар камер луу эгц харж байгаад дахин дарна уу.");
+    return;
+  }
+
+  // Бодит царайны 128 тоог (Float32Array) нэртэй нь холбож хадгалах
+  const newDescriptor = new faceapi.LabeledFaceDescriptors(name, [detection.descriptor]);
+  labeledFaceDescriptors.push(newDescriptor);
+
+  // FaceMatcher-ийг шинэчлэх (0.55 нь таних нарийвчлалын босго)
+  faceMatcher = new faceapi.FaceMatcher(labeledFaceDescriptors, 0.55);
+
+  const names = labeledFaceDescriptors.map(d => d.label).join(", ");
+  registeredList.textContent = `Бүртгэлтэй хүмүүс: ${names}`;
+  userNameInput.value = "";
+  alert(`Амжилттай! "${name}" бүртгэгдлээ. Одоо камер луу харахад таныг танина.`);
+}
+
+function stopCamera() {
+  detectionRunning = false;
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+    stream = null;
+  }
+  video.srcObject = null;
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+  registerBtn.disabled = true;
+  statusText.textContent = "Камер унтраалттай.";
+}
+
+function clearData() {
+  labeledFaceDescriptors = [];
+  faceMatcher = null;
+  registeredList.textContent = "Бүртгэлтэй хүн: Байхгүй";
+  matchOutput.textContent = "Бүртгэл цэвэрлэгдлээ.";
+}
+
+startBtn.addEventListener("click", startCamera);
+stopBtn.addEventListener("click", stopCamera);
+registerBtn.addEventListener("click", registerRealFace);
+clearBtn.addEventListener("click", clearData);
+window.addEventListener("beforeunload", stopCamera);
+</script>
+
 </body>
 </html>
