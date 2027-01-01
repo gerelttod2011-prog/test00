@@ -27,15 +27,16 @@
     <p id="dbStatus">Supabase өгөгдлийн сантай холбогдож байна...</p>
 
     <div class="login-methods" role="group" aria-label="Нэвтрэх арга" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0;">
-      <button id="faceMethodBtn" type="button" class="secondary" aria-pressed="false" onclick="chooseLoginMethod('face')">📱 Төхөөрөмжийн хамгаалалт</button>
+      <button id="faceMethodBtn" type="button" class="secondary" aria-pressed="false" onclick="chooseLoginMethod('face')">🔐 Passkey</button>
       <button id="passwordMethodBtn" type="button" aria-pressed="true" onclick="chooseLoginMethod('password')">🔑 Нууц үг</button>
     </div>
 
     <section id="faceLoginPanel" hidden aria-live="polite">
-      <h3>Төхөөрөмжийн хамгаалалт</h3>
-      <p><strong>Камерын нүүр танилт идэвхгүй.</strong> Ажилтан email, нууц үгээр нэвтэрсний дараа өөрийн төхөөрөмжийн passkey хамгаалалтыг тохируулж болно.</p>
-      <p>Төхөөрөмж дэмжвэл нүүр, хурууны хээ эсвэл PIN-ээр тухайн төхөөрөмж дээр баталгаажуулна. Нүүрний зураг, биометрийн загвар серверт илгээгдэхгүй. Энэ нь сурагчдыг нүүрээр таних систем биш.</p>
+      <h3>Passkey-ээр нэвтрэх</h3>
+      <p>Өмнө нь энэ төхөөрөмж эсвэл password manager дээр бүртгэсэн passkey-гээ ашиглана. Төхөөрөмж Face ID, хурууны хээ эсвэл PIN-ээр өөрөө баталгаажуулна. Камерын нүүр танилт болон нүүрний зураг хадгалах ажиллагаа байхгүй.</p>
+      <button id="passkeyLoginBtn" type="button" onclick="loginWithPasskey()">🔐 Passkey-ээр нэвтрэх</button>
       <button type="button" class="secondary" onclick="chooseLoginMethod('password')">Нууц үгээр нэвтрэх</button>
+      <p class="muted">Анхаар: эхлээд админ зөвшөөрсөн багш/админ нууц үгээр нэвтэрч passkey бүртгүүлсэн байх шаардлагатай.</p>
     </section>
 
     <form id="passwordLoginPanel" onsubmit="event.preventDefault(); login();">
@@ -99,6 +100,6 @@
   <p>© 2027 Универсал Политехник Коллеж · Ирцийн систем</p>
   <small>Онлайн ирц бүртгэл · Монгол улс</small>
 </footer>
-<script type="module" src="script.js?v=32"></script>
+<script type="module" src="script.js?v=33"></script>
 </body>
 </html>
