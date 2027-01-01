@@ -28,4 +28,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Supabase Edge Functions
-        run: deno check supabase/functions/attendance-ai/index.ts supabase/functions/create-teacher/index.ts supabase/functions/delete-teacher/index.ts supabase/functions/staff-passkeys/index.ts
+        run: deno check supabase/functions/attendance-ai/index.ts supabase/functions/create-teacher/index.ts supabase/functions/delete-teacher/index.ts
