@@ -323,3 +323,132 @@ if __name__ == "__main__":
     mcp.settings.host = "0.0.0.0"
     mcp.settings.port = int(os.environ.get("PORT", "10000"))
     mcp.run(transport="streamable-http")
+
+
+# Isolated staff face-template API. Only numeric descriptors are stored; no photos.
+_FACE_DESCRIPTOR_SIZE = 128
+_FACE_DISTANCE_THRESHOLD = 0.48
+
+
+def _face_descriptor(value) -> list[float]:
+    if not isinstance(value, list) or len(value) != _FACE_DESCRIPTOR_SIZE:
+        raise SupabaseRequestError(400, "Нүүрний дүрслэл 128 тоон утгатай байх ёстой.")
+    try:
+        descriptor = [float(item) for item in value]
+    except (TypeError, ValueError):
+        raise SupabaseRequestError(400, "Нүүрний дүрслэл зөвхөн тоон утга агуулна.") from None
+    if any(not (-10.0 <= item <= 10.0) for item in descriptor):
+        raise SupabaseRequestError(400, "Нүүрний дүрслэлийн утга зөвшөөрөгдөх хүрээнээс хэтэрсэн.")
+    return descriptor
+
+
+def _face_user(ctx: Context) -> tuple[str, str]:
+    token = _access_token(ctx)
+    user = _request_json("auth/v1/user", token)
+    user_id = user.get("id") if isinstance(user, dict) else None
+    if not user_id:
+        raise SupabaseRequestError(401, "Supabase нэвтрэлт хүчингүй эсвэл хугацаа дууссан.")
+    _enforce_user_rate_limit(str(user_id))
+    profiles = _request_json(
+        "rest/v1/profiles", token,
+        {"select": "id,role,active", "id": f"eq.{user_id}", "limit": "1"},
+    )
+    if not isinstance(profiles, list) or len(profiles) != 1:
+        raise SupabaseRequestError(403, "Энэ хэрэглэгчийн профайл олдсонгүй.")
+    profile = profiles[0]
+    if profile.get("active") is not True or profile.get("role") not in ("admin", "teacher"):
+        raise SupabaseRequestError(403, "Зөвхөн идэвхтэй багш, админ ашиглана.")
+    return token, str(user_id)
+
+
+def _request_json_body(path: str, access_token: str, body: dict, method: str = "POST", params: dict | None = None):
+    url, publishable_key = _supabase_settings()
+    target = f"{url}/{path.lstrip('/')}"
+    if params:
+        target += "?" + urlencode(params)
+    request = URLRequest(
+        target,
+        data=json.dumps(body, separators=(",", ":")).encode("utf-8"),
+        headers={
+            "apikey": publishable_key,
+            "Authorization": f"Bearer {access_token}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal",
+        },
+        method=method,
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            raw = response.read(64 * 1024 + 1)
+            if len(raw) > 64 * 1024:
+                raise SupabaseRequestError(502, "Supabase response хэт том байна.")
+            return json.loads(raw.decode("utf-8")) if raw else None
+    except HTTPError as error:
+        if error.code in (401, 403):
+            raise SupabaseRequestError(error.code, "Supabase энэ үйлдлийг RLS бодлогоор зөвшөөрсөнгүй.") from None
+        raise SupabaseRequestError(502, f"Supabase хүсэлт HTTP {error.code} алдаатай.") from None
+    except (URLError, TimeoutError):
+        raise SupabaseRequestError(502, "Supabase сервертэй холбогдож чадсангүй.") from None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise SupabaseRequestError(502, "Supabase буруу хариу буцаалаа.") from None
+
+
+@mcp.custom_route("/face/enroll", methods=["POST"])
+async def face_enroll(request: Request) -> JSONResponse:
+    """Save the signed-in staff member's numeric face descriptor, never an image."""
+    try:
+        authorization = request.headers.get("authorization", "")
+        if not authorization.lower().startswith("bearer "):
+            raise SupabaseRequestError(401, "Нэвтэрсэн Supabase session шаардлагатай.")
+        class _RequestContext:
+            pass
+        ctx = _RequestContext()
+        ctx.request_context = type("RequestContext", (), {"request": request})()
+        token, user_id = _face_user(ctx)
+        payload = await request.json()
+        descriptor = _face_descriptor(payload.get("descriptor") if isinstance(payload, dict) else None)
+        _request_json_body(
+            "rest/v1/staff_face_templates?on_conflict=user_id",
+            token,
+            {"user_id": user_id, "descriptor": descriptor},
+        )
+        return JSONResponse({"ok": True, "stored": "numeric_descriptor_only"})
+    except SupabaseRequestError as error:
+        return JSONResponse({"ok": False, "error": error.message}, status_code=error.status)
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Нүүрний бүртгэл хадгалахад алдаа гарлаа."}, status_code=400)
+
+
+@mcp.custom_route("/face/verify", methods=["POST"])
+async def face_verify(request: Request) -> JSONResponse:
+    """Compare a probe descriptor against the signed-in user's stored descriptor."""
+    try:
+        if not request.headers.get("authorization", "").lower().startswith("bearer "):
+            raise SupabaseRequestError(401, "Нэвтэрсэн Supabase session шаардлагатай.")
+        class _RequestContext:
+            pass
+        ctx = _RequestContext()
+        ctx.request_context = type("RequestContext", (), {"request": request})()
+        token, user_id = _face_user(ctx)
+        payload = await request.json()
+        probe = _face_descriptor(payload.get("descriptor") if isinstance(payload, dict) else None)
+        rows = _request_json(
+            "rest/v1/staff_face_templates", token,
+            {"select": "descriptor", "user_id": f"eq.{user_id}", "limit": "1"},
+        )
+        if not isinstance(rows, list) or len(rows) != 1:
+            raise SupabaseRequestError(404, "Энэ хэрэглэгч нүүрний тоон бүртгэл үүсгээгүй байна.")
+        stored = _face_descriptor(rows[0].get("descriptor"))
+        distance = sum((a - b) ** 2 for a, b in zip(probe, stored)) ** 0.5
+        matched = distance <= _FACE_DISTANCE_THRESHOLD
+        return JSONResponse({
+            "ok": True, "matched": matched,
+            "distance": round(distance, 4),
+            "threshold": _FACE_DISTANCE_THRESHOLD,
+            "note": "Demo verification only; not a standalone login or liveness check.",
+        })
+    except SupabaseRequestError as error:
+        return JSONResponse({"ok": False, "error": error.message}, status_code=error.status)
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Нүүр тулгах үед алдаа гарлаа."}, status_code=400)
