@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.121.0";
 const SUPABASE_URL = "https://bmhieuuohlleemgnqrdn.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_N5OgUuMquFUU9BriUPwonA_dvfMnU6n";
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, experimental: { passkey: true } }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
@@ -32,9 +32,6 @@ let aiHistory = [];
 let realtimeChannel = null;
 let loading = false;
 let pendingAuthMessage = "";
-let hasStaffPasskey = false;
-let staffPasskeyCount = 0;
-let passkeyVerifiedUserId = "";
 
 
 const TABS = {
@@ -234,149 +231,12 @@ async function invokeAuthenticatedFunction(name, options) {
 }
 
 
-async function staffPasskeyRequest(action, extra = {}) {
-  const { data, error } = await invokeAuthenticatedFunction("staff-passkeys", {
-    body: { action, ...extra }
-  });
-  if (error) {
-    let message = error.message || "Төхөөрөмжийн баталгаажуулалтын алдаа.";
-    try {
-      const response = error.context;
-      if (response && typeof response.clone === "function") {
-        const payload = await response.clone().json();
-        message = payload?.error || message;
-      }
-    } catch {}
-    throw new Error(message);
-  }
-  return data;
-}
-
-async function webAuthnBrowser() {
-  if (!window.PublicKeyCredential || !navigator.credentials) {
-    throw new Error("Энэ төхөөрөмж WebAuthn хамгаалалт дэмжихгүй байна.");
-  }
-  return import("https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@14.2.0/+esm");
-}
-
 function renderUserInfo() {
   if (!current) return;
-  const passkeyControl = hasStaffPasskey
-    ? '<button class="smallbtn secondary" onclick="removeStaffPasskey()">🔐 Биометр салгах (' + staffPasskeyCount + ')</button>'
-    : '<button class="smallbtn secondary" onclick="setupStaffPasskey()">🔐 Биометр тохируулах</button>';
   $("userInfo").innerHTML =
     '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
-    passkeyControl +
     '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
 }
-
-async function loadStaffPasskeyStatus() {
-  try {
-    const { data, error } = await supabase.auth.passkey.list();
-    if (error) throw error;
-    const passkeys = Array.isArray(data) ? data : (data?.passkeys || []);
-    staffPasskeyCount = passkeys.length;
-    hasStaffPasskey = staffPasskeyCount > 0;
-  } catch (error) {
-    // Passkey тохиргоо Dashboard дээр идэвхжээгүй байсан ч нууц үгийн нэвтрэлтийг хаахгүй.
-    console.warn("Passkey тохиргоо одоогоор боломжгүй:", error?.message || error);
-    staffPasskeyCount = 0;
-    hasStaffPasskey = false;
-  }
-}
-
-// Passkey-г зөвхөн идэвхтэй багш, админ бүртгүүлж/ашиглана.
-async function getActiveStaffProfile(userId) {
-  const { data, error } = await supabase.from("profiles")
-    .select("id,email,full_name,role,active")
-    .eq("id", userId)
-    .maybeSingle();
-  if (error) throw error;
-  if (!data || data.active !== true || !["admin", "teacher"].includes(data.role)) {
-    throw new Error("Энэ нэвтрэх эрх Face ID / Passkey ашиглах зөвшөөрөлгүй байна. Багш эсвэл админтай холбогдоно уу.");
-  }
-  return data;
-}
-
-window.setupStaffPasskey = async function() {
-  if (!current || !["admin", "teacher"].includes(current.role)) {
-    alert("Биометрийн бүртгэлийг зөвхөн идэвхтэй багш, админ хийж болно.");
-    return;
-  }
-  if (staffPasskeyCount >= 10) {
-    alert("Нэг хэрэглэгч 10 хүртэлх Passkey бүртгүүлэх боломжтой.");
-    return;
-  }
-  if (!window.PublicKeyCredential || !navigator.credentials) {
-    alert("Энэ хөтөч passkey дэмжихгүй байна. Chrome/Samsung Internet-ээ шинэчилж HTTPS ашиглана уу.");
-    return;
-  }
-  if (!confirm("Энэ төхөөрөмжид биометр / Passkey бүртгэх үү? Төхөөрөмж Face ID, хурууны хээ эсвэл PIN-ээр баталгаажуулж болно. Нүүрний зураг, хурууны хээ серверт илгээгдэхгүй. Зөвхөн өөрийн хамгаалалттай төхөөрөмж дээр бүртгүүлнэ үү.")) return;
-  try {
-    const { data, error } = await supabase.auth.registerPasskey();
-    if (error) throw error;
-    if (!data?.id) throw new Error("Сервер Passkey бүртгэлийг баталгаажуулсангүй.");
-    await loadStaffPasskeyStatus();
-    renderUserInfo();
-    alert("Төхөөрөмжийн Passkey амжилттай бүртгэгдлээ. Нэвтрэх үед төхөөрөмжийн биометр эсвэл PIN баталгаажуулалт гарна.");
-  } catch (error) {
-    console.error("Passkey registration:", error);
-    alert("Passkey бүртгэж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
-  }
-};
-
-window.removeStaffPasskey = async function() {
-  if (!current || !hasStaffPasskey) return;
-  if (!confirm("Энэ хэрэглэгчийн бүртгэсэн бүх passkey-г устгах уу? Дараагийн удаа нууц үгээр нэвтэрч болно.")) return;
-  try {
-    const { data, error } = await supabase.auth.passkey.list();
-    if (error) throw error;
-    const passkeys = Array.isArray(data) ? data : (data?.passkeys || []);
-    for (const passkey of passkeys) {
-      const removed = await supabase.auth.passkey.delete({ passkeyId: passkey.id });
-      if (removed?.error) throw removed.error;
-    }
-    await loadStaffPasskeyStatus();
-    renderUserInfo();
-    alert("Passkey бүртгэлүүд устгагдлаа.");
-  } catch (error) {
-    alert("Passkey устгаж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
-  }
-};
-
-window.loginWithPasskey = async function() {
-  const button = $("passkeyLoginBtn");
-  if (button) button.disabled = true;
-  $("loginError").textContent = "🔐 Төхөөрөмжийн Face ID / биометрийн баталгаажуулалтыг эхлүүлж байна...";
-  try {
-    if (!window.isSecureContext) {
-      throw new Error("Passkey зөвхөн HTTPS хамгаалалттай сайт дээр ажиллана.");
-    }
-    if (!window.PublicKeyCredential || !navigator.credentials) {
-      throw new Error("Энэ хөтөч Passkey дэмжихгүй байна. Chrome эсвэл Samsung Internet-ээ шинэчилнэ үү.");
-    }
-    const location = await getRequiredLocation();
-    const { data, error } = await supabase.auth.signInWithPasskey();
-    if (error) throw error;
-    if (!data?.user || !data?.session) throw new Error("Supabase Auth session үүсгэсэнгүй.");
-
-    // Нэвтэрсэн хэрэглэгчийг серверийн профайлаас шалгана; сурагчийн эрхийг Passkey-р нэвтрүүлэхгүй.
-    try {
-      await getActiveStaffProfile(data.user.id);
-    } catch (profileError) {
-      await supabase.auth.signOut();
-      throw profileError;
-    }
-
-    await captureLogin(data.user, location);
-    $("loginError").textContent = "Баталгаажлаа. Багш/админы эрхийг шалгаж байна...";
-  } catch (error) {
-    console.error("Passkey sign-in:", error);
-    $("loginError").textContent = "Биометр / Passkey нэвтрэлт амжилтгүй: " + (error.message || "Дахин оролдоно уу.");
-  } finally {
-    if (button) button.disabled = false;
-  }
-};
 
 async function loadCurrentUser(session) {
   if (session?.user) window.stopLoginCamera?.();
@@ -387,9 +247,6 @@ async function loadCurrentUser(session) {
     db = { classes:{}, students:{}, attendance:{}, profiles:{}, classTeachers:[], requests:[], loginLogs:[], aiLogs:[] };
     stopRealtime();
     stopGpsWatch();
-    hasStaffPasskey = false;
-    staffPasskeyCount = 0;
-    passkeyVerifiedUserId = "";
     $("appView").classList.add("hidden");
     $("loginView").classList.remove("hidden");
     document.querySelector(".information")?.classList.remove("hidden");
@@ -416,8 +273,6 @@ async function loadCurrentUser(session) {
       await supabase.auth.signOut();
       return;
     }
-    // Supabase Auth-ийн native passkey бүртгэл (camera face template биш).
-    await loadStaffPasskeyStatus();
     current = { id:profile.id, email:profile.email, name:profile.full_name, role:profile.role };
     await loadData();
     $("appView").classList.remove("hidden");
@@ -714,27 +569,9 @@ window.startFaceDemoCamera = async function() {
 function dashboard() {
   const totalStudents = Object.values(db.students).reduce((n, group) => n + Object.keys(group).length, 0);
   const cards = [["Нийт анги",classList().length],["Нийт сурагч",totalStudents],["Нийт багш",teachers().length],["Ирцийн бүртгэл",allRecords().length]];
-  const passkeyPanel = '<div class="panel" style="margin-top:16px;border-left:4px solid #2563eb;">' +
-    '<h2>📸 Серверийн нүүр танилтын туршилт</h2>' +
-    '<p>Зөвхөн өөрийн нүүрийг бүртгүүл. Камерын зураг сервер рүү илгээгдэхгүй; 128 хэмжээст тоон дүрслэл хадгалагдана. Нэвтрэх эрхийг дангаар олгохгүй, энэ нь нэвтэрсэн аккаунтын demo шалгалт юм.</p>' +
-    '<video id="faceDemoVideo" autoplay muted playsinline style="display:block;width:100%;max-width:420px;min-height:200px;max-height:320px;object-fit:cover;background:#111827;border-radius:12px;margin:10px auto;"></video>' +
-    '<p id="faceDemoStatus" class="muted" role="status">Камер асаагаагүй байна.</p>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-    '<button id="faceCameraStartBtn" type="button" onclick="startFaceDemoCamera()">📷 Камер асаах</button>' +
-    '<button id="faceEnrollBtn" type="button" class="secondary" onclick="enrollCameraFace()">Нүүр бүртгэх</button>' +
-    '<button id="faceVerifyBtn" type="button" onclick="verifyCameraFace()">Нүүр тулгах</button>' +
-    '<button type="button" class="secondary" onclick="stopFaceDemoCamera()">Камер унтраах</button>' +
-    '</div><hr>' +
-    '<h3>🔐 Төхөөрөмжийн Passkey</h3>' +
-    '<p>Бүртгэсэн Passkey: ' + staffPasskeyCount + '</p>' +
-    (hasStaffPasskey
-      ? '<p style="color:#15803d;">✅ Passkey бүртгэлтэй байна.</p><button type="button" class="secondary" onclick="removeStaffPasskey()">Passkey салгах</button>'
-      : '<button type="button" onclick="setupStaffPasskey()">Passkey бүртгүүлэх</button>') +
-    '<p class="muted">Нүүр танилтын demo нь passkey-г орлохгүй.</p>' +
-    '</div>';
   return '<div class="grid">' + cards.map(([name,n]) =>
     '<div class="card"><div class="muted">' + name + '</div><h2>' + n + '</h2></div>'
-  ).join("") + '</div>' + passkeyPanel;
+  ).join("") + '</div>';
 }
 function classesPage() {
   const rows = classList().map(c => {
