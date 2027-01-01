@@ -317,6 +317,24 @@ async function loadCurrentUser(session) {
   }
 }
 
+window.chooseLoginMethod = function(method) {
+  const face = method === "face";
+  const facePanel = $("faceLoginPanel");
+  const passwordPanel = $("passwordLoginPanel");
+  const faceButton = $("faceMethodBtn");
+  const passwordButton = $("passwordMethodBtn");
+  if (!facePanel || !passwordPanel || !faceButton || !passwordButton) return;
+
+  facePanel.hidden = !face;
+  passwordPanel.hidden = face;
+  faceButton.setAttribute("aria-pressed", String(face));
+  passwordButton.setAttribute("aria-pressed", String(!face));
+  faceButton.classList.toggle("secondary", !face);
+  passwordButton.classList.toggle("secondary", face);
+  $("loginError").textContent = "";
+  if (!face) $("loginUser")?.focus();
+};
+
 window.login = async function() {
   const button = document.querySelector("#loginView button[type=submit]");
   button.disabled = true;
