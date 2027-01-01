@@ -19,6 +19,11 @@ jobs:
           python-version: "3.12"
       - name: Check Python syntax
         run: python -m compileall -q mcp-server
+      - name: Install MCP server dependencies
+        run: pip install -r mcp-server/requirements.txt
+      - name: Run MCP security unit tests
+        working-directory: mcp-server
+        run: python -m unittest -v test_security.py
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
