@@ -206,8 +206,12 @@ async function webAuthnBrowser() {
 
 function renderUserInfo() {
   if (!current) return;
+  const passkeyControl = hasStaffPasskey
+    ? '<button class="smallbtn secondary" onclick="removeStaffPasskey()">Төхөөрөмж салгах</button>'
+    : '<button class="smallbtn secondary" onclick="setupStaffPasskey()">Төхөөрөмж хамгаалалт тохируулах</button>';
   $("userInfo").innerHTML =
     '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
+    passkeyControl +
     '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
 }
 
@@ -293,6 +297,8 @@ async function loadCurrentUser(session) {
       await supabase.auth.signOut();
       return;
     }
+    // Хэрэв ажилтан passkey бүртгүүлсэн бол нэвтрэх бүрд төхөөрөмжөөр давхар баталгаажуулна.
+    await requireStaffPasskey(profile.id);
     current = { id:profile.id, email:profile.email, name:profile.full_name, role:profile.role };
     await loadData();
     $("appView").classList.remove("hidden");
