@@ -669,8 +669,8 @@ function dashboard() {
     '<p id="faceDemoStatus" class="muted" role="status">Камер асаагаагүй байна.</p>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
     '<button id="faceCameraStartBtn" type="button" onclick="startFaceDemoCamera()">📷 Камер асаах</button>' +
-    '<button type="button" class="secondary" onclick="enrollCameraFace()">Нүүр бүртгэх</button>' +
-    '<button type="button" onclick="verifyCameraFace()">Нүүр тулгах</button>' +
+    '<button id="faceEnrollBtn" type="button" class="secondary" onclick="enrollCameraFace()">Нүүр бүртгэх</button>' +
+    '<button id="faceVerifyBtn" type="button" onclick="verifyCameraFace()">Нүүр тулгах</button>' +
     '<button type="button" class="secondary" onclick="stopFaceDemoCamera()">Камер унтраах</button>' +
     '</div><hr>' +
     '<h3>🔐 Төхөөрөмжийн Passkey</h3>' +
