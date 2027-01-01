@@ -305,7 +305,7 @@ async function loadCurrentUser(session) {
     subscribeRealtime();
   } catch (error) {
     console.error(error);
-    pendingAuthMessage = hasStaffPasskey ? "Төхөөрөмжийн баталгаажуулалт хийгдээгүй. Дахин нэвтэрч оролдоно уу." : "";
+    pendingAuthMessage = error?.message || "Нэвтрэлт эсвэл төхөөрөмжийн баталгаажуулалт амжилтгүй. Дахин оролдоно уу.";
     $("loginError").textContent = error?.message || "Хэрэглэгчийн мэдээллийг уншиж чадсангүй. Админтай холбогдоно уу.";
     await supabase.auth.signOut();
   } finally {
