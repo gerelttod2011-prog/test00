@@ -5,7 +5,9 @@ No service-role key is used, and student names are never returned by MCP tools.
 """
 import json
 import os
-from collections import Counter, defaultdict
+import threading
+import time
+from collections import Counter, defaultdict, deque
 from datetime import date
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -17,12 +19,37 @@ from starlette.responses import JSONResponse
 
 mcp = FastMCP("Attendance MCP")
 
+# Best-effort per-process limit. Use an upstream/shared limiter for multi-instance
+# deployments; this deliberately limits authenticated school data tools only.
+_RATE_LIMIT_WINDOW_SECONDS = 60
+_RATE_LIMIT_MAX_REQUESTS = 120
+_rate_limit_lock = threading.Lock()
+_user_request_times: dict[str, deque[float]] = {}
+
 
 class SupabaseRequestError(Exception):
     def __init__(self, status: int, message: str):
         self.status = status
         self.message = message
         super().__init__(message)
+
+
+def _enforce_user_rate_limit(user_id: str) -> None:
+    now = time.monotonic()
+    cutoff = now - _RATE_LIMIT_WINDOW_SECONDS
+    with _rate_limit_lock:
+        recent = _user_request_times.setdefault(user_id, deque())
+        while recent and recent[0] <= cutoff:
+            recent.popleft()
+        if len(recent) >= _RATE_LIMIT_MAX_REQUESTS:
+            raise SupabaseRequestError(429, "Хэт олон хүсэлт илгээлээ. Нэг минутын дараа дахин оролдоно уу.")
+        recent.append(now)
+
+        # Bound memory use if many different accounts are seen by this process.
+        if len(_user_request_times) > 10000:
+            expired = [key for key, values in _user_request_times.items() if not values or values[-1] <= cutoff]
+            for key in expired:
+                _user_request_times.pop(key, None)
 
 
 def _supabase_settings() -> tuple[str, str]:
@@ -49,7 +76,10 @@ def _request_json(path: str, access_token: str, params: dict | None = None):
     )
     try:
         with urlopen(request, timeout=15) as response:
-            raw = response.read()
+            # Prevent unexpectedly large upstream responses from exhausting memory.
+            raw = response.read(2 * 1024 * 1024 + 1)
+            if len(raw) > 2 * 1024 * 1024:
+                raise SupabaseRequestError(502, "Supabase response exceeded the allowed size.")
             return json.loads(raw.decode("utf-8")) if raw else None
     except HTTPError as error:
         # Do not include upstream response bodies, tokens, or row data in errors.
@@ -80,6 +110,7 @@ def _authorized_profile(ctx: Context) -> tuple[str, dict]:
     user_id = user.get("id") if isinstance(user, dict) else None
     if not user_id:
         raise SupabaseRequestError(401, "Supabase sign-in is invalid or expired.")
+    _enforce_user_rate_limit(str(user_id))
     profiles = _request_json(
         "rest/v1/profiles",
         token,
@@ -213,7 +244,20 @@ def get_attendance_summary(
             records.extend(page)
             if len(page) < page_size:
                 break
-        truncated = len(records) >= max_records
+        # Fetch one sentinel row so exactly 5,000 records are not falsely marked
+        # truncated; the report is explicitly marked if more data exists.
+        truncated = False
+        if len(records) == max_records:
+            sentinel_params = dict(params)
+            sentinel_params["limit"] = "1"
+            sentinel = _request_json(
+                "rest/v1/attendance",
+                token,
+                sentinel_params | {"offset": str(max_records)},
+            )
+            if not isinstance(sentinel, list):
+                raise SupabaseRequestError(502, "Supabase returned an unexpected attendance response.")
+            truncated = bool(sentinel)
 
         by_class = defaultdict(Counter)
         by_day = defaultdict(Counter)
