@@ -142,21 +142,32 @@ function stopRealtime() {
   realtimeChannel = null;
 }
 
-async function captureLogin(user) {
-  let location = {};
-  if ($("allowLocation")?.checked && navigator.geolocation) {
-    try {
-      const position = await new Promise((resolve,reject) =>
-        navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,maximumAge:0,timeout:12000}));
-      location = {
+function getRequiredLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Энэ төхөөрөмж GPS дэмжихгүй тул нэвтэрч болохгүй."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      position => resolve({
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
-        accuracy_m: Math.max(1,Math.round(position.coords.accuracy))
-      };
-    } catch (error) {
-      console.warn("GPS check-in skipped:", error.message);
-    }
-  }
+        accuracy_m: Math.max(1, Math.round(position.coords.accuracy))
+      }),
+      error => {
+        const messages = {
+          1: "GPS байршлын зөвшөөрөл өгөөгүй тул нэвтэрч болохгүй. Хөтчийн тохиргоогоор байршлыг зөвшөөрөөд дахин оролдоно уу.",
+          2: "GPS байршил тодорхойлогдсонгүй. GPS-ээ асааж дахин оролдоно уу.",
+          3: "GPS байршил авах хугацаа дууслаа. Дахин оролдоно уу."
+        };
+        reject(new Error(messages[error.code] || "GPS байршил авч чадсангүй."));
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+    );
+  });
+}
+
+async function captureLogin(user, location = {}) {
   const ua = navigator.userAgent;
   const device = (/Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iOS" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "Бусад")
     + " · " + (/SamsungBrowser/.test(ua) ? "Samsung Internet" : /Edg/.test(ua) ? "Edge" : /Firefox/.test(ua) ? "Firefox" : /Chrome/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "Бусад");
@@ -350,11 +361,20 @@ window.login = async function() {
   button.disabled = true;
   $("loginError").textContent = "Нэвтэрч байна...";
   try {
+    $("loginError").textContent = "GPS байршил шалгаж байна...";
+    let location;
+    try {
+      location = await getRequiredLocation();
+    } catch (gpsError) {
+      $("loginError").textContent = gpsError.message;
+      return;
+    }
+    $("loginError").textContent = "Нэвтэрч байна...";
     const { data, error } = await supabase.auth.signInWithPassword({
       email:$("loginUser").value.trim(), password:$("loginPass").value
     });
     if (error) throw error;
-    if (data.user) await captureLogin(data.user);
+    if (data.user) await captureLogin(data.user, location);
   } catch (error) {
     $("loginError").textContent = "Email эсвэл нууц үг буруу байна.";
   } finally {
@@ -602,7 +622,7 @@ function loginsPage() {
     return '<tr><td>' + esc(new Date(l.logged_in_at).toLocaleString("sv-SE")) + '</td><td>' +
       esc(db.profiles[l.user_id]?.name || l.email) + '</td><td>' + esc(l.device || "-") + '</td><td>' + gps + '</td></tr>';
   }).join("");
-  return '<div class="panel"><h2>Нэвтрэлтийн бүртгэл</h2><p class="muted">Зөвхөн хэрэглэгч зөвшөөрсөн үед нэвтрэх үеийн нэг удаагийн GPS тэмдэглэл хадгална. IP болон тасралтгүй байршил цуглуулахгүй.</p>' +
+  return '<div class="panel"><h2>Нэвтрэлтийн бүртгэл</h2><p class="muted">Нэвтрэх бүрд GPS зөвшөөрөл шаардаж, нэвтрэх үеийн нэг удаагийн GPS тэмдэглэл хадгална. IP болон тасралтгүй байршил цуглуулахгүй.</p>' +
     '<table><tr><th>Цаг</th><th>Хэрэглэгч</th><th>Төхөөрөмж</th><th>GPS</th></tr>' +
     (rows || '<tr><td colspan="4">Бүртгэл алга.</td></tr>') + '</table></div>';
 }
