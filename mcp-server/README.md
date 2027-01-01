@@ -9,6 +9,7 @@ Supabase Edge Functions.
 The first deployment is deliberately read-only and exposes only:
 - `server_status`: service status, without private data
 - `available_capabilities`: currently enabled capability names
+- `GET /`: public service information and endpoint list (no private data)
 - `GET /health`: Render health check
 
 No student, teacher, login, GPS, or attendance data is exposed. No secrets are
