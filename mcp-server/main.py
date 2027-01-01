@@ -319,10 +319,6 @@ async def health_check(request: Request) -> JSONResponse:
     })
 
 
-if __name__ == "__main__":
-    mcp.settings.host = "0.0.0.0"
-    mcp.settings.port = int(os.environ.get("PORT", "10000"))
-    mcp.run(transport="streamable-http")
 
 
 # Isolated staff face-template API. Only numeric descriptors are stored; no photos.
@@ -458,3 +454,7 @@ async def face_verify(request: Request) -> JSONResponse:
         return JSONResponse({"ok": False, "error": error.message}, status_code=error.status)
     except Exception:
         return JSONResponse({"ok": False, "error": "Нүүр тулгах үед алдаа гарлаа."}, status_code=400)
+if __name__ == "__main__":
+    mcp.settings.host = "0.0.0.0"
+    mcp.settings.port = int(os.environ.get("PORT", "10000"))
+    mcp.run(transport="streamable-http")
