@@ -379,7 +379,10 @@ window.loginWithPasskey = async function() {
 };
 
 async function loadCurrentUser(session) {
+  if (session?.user) window.stopLoginCamera?.();
   if (!session?.user) {
+    stopFaceDemoCamera();
+    window.stopLoginCamera?.();
     current = null;
     db = { classes:{}, students:{}, attendance:{}, profiles:{}, classTeachers:[], requests:[], loginLogs:[], aiLogs:[] };
     stopRealtime();
@@ -527,6 +530,8 @@ function buildTabs() {
 }
 window.showTab = tab => {
   if (!current || !TABS[current.role].some(x => x[0] === tab)) return;
+  // Face tab-аас гарахдаа camera track-уудыг заавал суллана.
+  if (activeTab === "face" && tab !== "face") stopFaceDemoCamera();
   activeTab = tab;
   render();
 };
@@ -575,21 +580,54 @@ async function ensureFaceModels() {
 async function startFaceDemoCamera() {
   const video = $("faceDemoVideo");
   const status = $("faceDemoStatus");
+  const button = $("faceCameraStartBtn");
   if (!video) throw new Error("Камерын хэсэг олдсонгүй. Хуудсаа дахин ачаална уу.");
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("HTTPS дэмждэг камер шаардлагатай.");
-  if (faceDemoStream) faceDemoStream.getTracks().forEach(track => track.stop());
-  faceDemoStream = await navigator.mediaDevices.getUserMedia({
-    audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }
-  });
-  video.srcObject = faceDemoStream;
-  await video.play();
-  if (status) status.textContent = "Камер асаалттай. Нүүрээ хүрээний төвд байрлуул.";
+  stopFaceDemoCamera();
+  if (button) button.disabled = true;
+  if (status) status.textContent = "Камер нээж байна...";
+  try {
+    try {
+      faceDemoStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } }
+      });
+    } catch (firstError) {
+      if (firstError.name === "NotReadableError" || firstError.name === "OverconstrainedError") {
+        faceDemoStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      } else {
+        throw firstError;
+      }
+    }
+    video.srcObject = faceDemoStream;
+    await video.play();
+    if (status) status.textContent = "Камер асаалттай. Нүүрээ хүрээний төвд байрлуул.";
+  } catch (error) {
+    stopFaceDemoCamera();
+    const messages = {
+      NotAllowedError: "Камерын зөвшөөрөл хаалттай байна. Хөтчийн тохиргооноос Camera-г Allow болго.",
+      NotFoundError: "Камер олдсонгүй.",
+      NotReadableError: "Камер өөр апп эсвэл хөтөчид ашиглагдаж байна. Бусад аппыг хаагаад дахин оролдоно уу.",
+      OverconstrainedError: "Камерын тохиргоо дэмжигдэхгүй байна."
+    };
+    if (status) status.textContent = "Камер нээж чадсангүй: " + (messages[error.name] || error.message || "Төхөөрөмжөө шалгана уу.");
+    throw error;
+  } finally {
+    if (button) button.disabled = false;
+  }
 }
 function stopFaceDemoCamera() {
-  if (faceDemoStream) faceDemoStream.getTracks().forEach(track => track.stop());
+  if (faceDemoStream) {
+    faceDemoStream.getTracks().forEach(track => {
+      try { track.stop(); } catch {}
+    });
+  }
   faceDemoStream = null;
   const video = $("faceDemoVideo");
-  if (video) video.srcObject = null;
+  if (video) {
+    video.pause();
+    video.srcObject = null;
+  }
 }
 async function captureFaceDescriptor() {
   await ensureFaceModels();
