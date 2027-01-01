@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.121.0";
 const SUPABASE_URL = "https://bmhieuuohlleemgnqrdn.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_N5OgUuMquFUU9BriUPwonA_dvfMnU6n";
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: true }
 });
 
 const STATUSES = [["Ирсэн", "🟢"], ["Чөлөөтэй", "🔵"], ["Тасалсан", "🔴"], ["Өвчтэй", "🟡"]];
