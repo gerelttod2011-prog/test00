@@ -33,6 +33,7 @@ let realtimeChannel = null;
 let loading = false;
 let pendingAuthMessage = "";
 let hasStaffPasskey = false;
+let staffPasskeyCount = 0;
 let passkeyVerifiedUserId = "";
 
 
@@ -207,15 +208,15 @@ function renderUserInfo() {
   if (!current) return;
   $("userInfo").innerHTML =
     '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
-    (hasStaffPasskey
-      ? '<button class="smallbtn secondary" onclick="removeStaffPasskey()">🔐 Төхөөрөмж устгах</button>'
-      : '<button class="smallbtn secondary" onclick="setupStaffPasskey()">🔐 Биометр тохируулах</button>') +
+    '<button class="smallbtn secondary" onclick="setupStaffPasskey()">🔐 ' + (hasStaffPasskey ? 'Нэмэлт төхөөрөмж (' + staffPasskeyCount + '/5)' : 'Биометр тохируулах') + '</button>' +
+    (hasStaffPasskey ? '<button class="smallbtn danger" onclick="removeStaffPasskey()">Бүх төхөөрөмж устгах</button>' : '') +
     '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
 }
 
 async function requireStaffPasskey(userId) {
   const status = await staffPasskeyRequest("status");
   hasStaffPasskey = status?.hasPasskey === true;
+  staffPasskeyCount = Number(status?.count || 0);
   if (!hasStaffPasskey || passkeyVerifiedUserId === userId) return;
   const browser = await webAuthnBrowser();
   const { options } = await staffPasskeyRequest("auth-options");
@@ -226,7 +227,7 @@ async function requireStaffPasskey(userId) {
 }
 
 window.setupStaffPasskey = async function() {
-  if (!current || hasStaffPasskey) return;
+  if (!current || staffPasskeyCount >= 5) return;
   const accepted = confirm(
     "Төхөөрөмжийн биометрийн нэвтрэлт тохируулах уу? Нүүр/хурууны хээний зураг, биометрийн өгөгдөл серверт илгээгдэхгүй. Төхөөрөмж тань нүүр, хурууны хээ эсвэл төхөөрөмжийн PIN-ээр баталгаажуулж болно. Нийтэд нээлттэй эсвэл бусдын төхөөрөмж дээр бүү бүртгүүлээрэй. Зөвшөөрч байна уу?"
   );
@@ -240,6 +241,7 @@ window.setupStaffPasskey = async function() {
     });
     if (!result?.verified) throw new Error("Төхөөрөмжийн бүртгэл баталгаажаагүй.");
     hasStaffPasskey = true;
+    staffPasskeyCount = Math.min(5, staffPasskeyCount + 1);
     passkeyVerifiedUserId = current.id;
     renderUserInfo();
     alert("Төхөөрөмжийн хамгаалалт амжилттай тохирлоо. Дараагийн нэвтрэлтэд төхөөрөмжөөр баталгаажуулна.");
@@ -255,6 +257,7 @@ window.removeStaffPasskey = async function() {
   try {
     await staffPasskeyRequest("remove");
     hasStaffPasskey = false;
+    staffPasskeyCount = 0;
     passkeyVerifiedUserId = "";
     renderUserInfo();
     alert("Төхөөрөмжийн бүртгэл устгагдлаа.");
@@ -269,6 +272,7 @@ async function loadCurrentUser(session) {
     db = { classes:{}, students:{}, attendance:{}, profiles:{}, classTeachers:[], requests:[], loginLogs:[], aiLogs:[] };
     stopRealtime();
     hasStaffPasskey = false;
+    staffPasskeyCount = 0;
     passkeyVerifiedUserId = "";
     $("appView").classList.add("hidden");
     $("loginView").classList.remove("hidden");
