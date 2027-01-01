@@ -42,7 +42,8 @@ Supabase Data API-ийн default мөрийн хязгаарт найдахгү�
 ## GPS ба нууцлал
 
 - GPS заавал; хэрэглэгч байршлын зөвшөөрөл өгөөгүй бол нэвтрэх боломжгүй. Байршлыг зөвхөн нэвтрэх үеэр нэг удаа авна.
-- Тасралтгүй байршил хянахгүй, IP хаяг бүртгэхгүй.
+- Тасралтгүй байршил хянахгүй. Нэвтрэх үед Edge Function gateway-оос ажиглагдсан IP хаягийг нэг удаа `login_logs.ip_address` талбарт хадгална.
+- IP хаяг нь хувийн мэдээлэлд хамаарах тул зөвхөн админ `login_logs_admin_read` RLS бодлогын хүрээнд харна; frontend-ээс IP-г шууд илгээхгүй.
 - GPS зөвшөөрөл өгөөгүй эсвэл тодорхойлогдоогүй бол нэвтрэлт хийгдэхгүй (зөвхөн frontend шалгалт).
 
 ## Түлхүүр ба тохиргоо
@@ -64,6 +65,7 @@ Edge Function-ууд modern key тохиргоог түрүүлж уншина: 
 7. `20261231193809_pagination_and_rls_policy_cleanup.sql`
 8. `20261231194736_preserve_attendance_when_teacher_deleted.sql`
 9. `20261231200309_keep_latest_login_device_per_user.sql`
+10. `20270101103527_login_ip_address.sql`
 
 Migration-уудыг Supabase SQL Editor эсвэл Supabase CLI-аар дарааллаар нь нэг удаа ажиллуулна. Хамгийн сүүлийн migration нь хэрэглэгч бүрийн хуучин давхардсан нэвтрэлтийн мөрүүдээс хамгийн сүүлийнхийг үлдээн, `user_id`-д unique index болон өөрийн мөрөө upsert хийх update policy нэмнэ.
 
@@ -74,6 +76,7 @@ Supabase Dashboard → Edge Functions хэсэгт дараах гурван ф�
 - `attendance-ai` → `supabase/functions/attendance-ai/index.ts`
 - `create-teacher` → `supabase/functions/create-teacher/index.ts`
 - `delete-teacher` → `supabase/functions/delete-teacher/index.ts`
+- `record-login` → `supabase/functions/record-login/index.ts` (JWT шаардлагатай; хүчинтэй session болон идэвхтэй профайлыг шалгаад серверийн gateway IP-г өөрийн login log мөрөнд upsert хийнэ).
 
 Бүх функцэд JWT verification идэвхтэй үлдэнэ. Frontend нь Edge Function дуудах бүрдээ Supabase session-ийн одоогийн access token-ийг `Authorization: Bearer` header-д ил тод дамжуулна. `create-teacher` нь Auth хэрэглэгчийг үүсгэхээс өмнө дуудлага хийсэн хэрэглэгчийн хүчинтэй session болон идэвхтэй admin role-ийг шалгана. Бүртгэл/оноолтын алхамд алдаа гарвал шинээр үүсгэсэн Auth хэрэглэгчийг rollback хийж цэвэрлэнэ.
 
