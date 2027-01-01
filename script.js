@@ -208,8 +208,6 @@ function renderUserInfo() {
   if (!current) return;
   $("userInfo").innerHTML =
     '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
-    '<button class="smallbtn secondary" onclick="setupStaffPasskey()">🔐 ' + (hasStaffPasskey ? 'Нэмэлт төхөөрөмж (' + staffPasskeyCount + '/5)' : 'Биометр тохируулах') + '</button>' +
-    (hasStaffPasskey ? '<button class="smallbtn danger" onclick="removeStaffPasskey()">Бүх төхөөрөмж устгах</button>' : '') +
     '<button class="smallbtn secondary" onclick="logout()">Гарах</button>';
 }
 
@@ -296,7 +294,6 @@ async function loadCurrentUser(session) {
       return;
     }
     current = { id:profile.id, email:profile.email, name:profile.full_name, role:profile.role };
-    await requireStaffPasskey(current.id);
     await loadData();
     $("appView").classList.remove("hidden");
     $("loginView").classList.add("hidden");
@@ -316,6 +313,24 @@ async function loadCurrentUser(session) {
     loading = false;
   }
 }
+
+window.chooseLoginMethod = function(method) {
+  const face = method === "face";
+  const facePanel = $("faceLoginPanel");
+  const passwordPanel = $("passwordLoginPanel");
+  const faceButton = $("faceMethodBtn");
+  const passwordButton = $("passwordMethodBtn");
+  if (!facePanel || !passwordPanel || !faceButton || !passwordButton) return;
+
+  facePanel.hidden = !face;
+  passwordPanel.hidden = face;
+  faceButton.setAttribute("aria-pressed", String(face));
+  passwordButton.setAttribute("aria-pressed", String(!face));
+  faceButton.classList.toggle("secondary", !face);
+  passwordButton.classList.toggle("secondary", face);
+  $("loginError").textContent = "";
+  if (!face) $("loginUser")?.focus();
+};
 
 window.login = async function() {
   const button = document.querySelector("#loginView button[type=submit]");
