@@ -262,8 +262,8 @@ async function webAuthnBrowser() {
 function renderUserInfo() {
   if (!current) return;
   const passkeyControl = hasStaffPasskey
-    ? '<button class="smallbtn secondary" onclick="removeStaffPasskey()">Passkey салгах (' + staffPasskeyCount + ')</button>'
-    : '<button class="smallbtn secondary" onclick="setupStaffPasskey()">Passkey тохируулах</button>';
+    ? '<button class="smallbtn secondary" onclick="removeStaffPasskey()">🔐 Биометр салгах (' + staffPasskeyCount + ')</button>'
+    : '<button class="smallbtn secondary" onclick="setupStaffPasskey()">🔐 Биометр тохируулах</button>';
   $("userInfo").innerHTML =
     '<span>' + esc(current.name || current.email) + ' · ' + (current.role === "admin" ? "Админ" : "Багш") + '</span>' +
     passkeyControl +
@@ -285,19 +285,40 @@ async function loadStaffPasskeyStatus() {
   }
 }
 
+// Passkey-г зөвхөн идэвхтэй багш, админ бүртгүүлж/ашиглана.
+async function getActiveStaffProfile(userId) {
+  const { data, error } = await supabase.from("profiles")
+    .select("id,email,full_name,role,active")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data || data.active !== true || !["admin", "teacher"].includes(data.role)) {
+    throw new Error("Энэ нэвтрэх эрх Face ID / Passkey ашиглах зөвшөөрөлгүй байна. Багш эсвэл админтай холбогдоно уу.");
+  }
+  return data;
+}
+
 window.setupStaffPasskey = async function() {
-  if (!current || staffPasskeyCount >= 10) return;
+  if (!current || !["admin", "teacher"].includes(current.role)) {
+    alert("Биометрийн бүртгэлийг зөвхөн идэвхтэй багш, админ хийж болно.");
+    return;
+  }
+  if (staffPasskeyCount >= 10) {
+    alert("Нэг хэрэглэгч 10 хүртэлх Passkey бүртгүүлэх боломжтой.");
+    return;
+  }
   if (!window.PublicKeyCredential || !navigator.credentials) {
     alert("Энэ хөтөч passkey дэмжихгүй байна. Chrome/Samsung Internet-ээ шинэчилж HTTPS ашиглана уу.");
     return;
   }
-  if (!confirm("Энэ төхөөрөмжид passkey бүртгэх үү? Нүүр/хурууны хээний зураг серверт хадгалагдахгүй. Төхөөрөмжийн хамгаалалт (биометр эсвэл PIN) ашиглана. Зөвхөн өөрийн төхөөрөмж дээр бүртгүүлнэ үү.")) return;
+  if (!confirm("Энэ төхөөрөмжид биометр / Passkey бүртгэх үү? Төхөөрөмж Face ID, хурууны хээ эсвэл PIN-ээр баталгаажуулж болно. Нүүрний зураг, хурууны хээ серверт илгээгдэхгүй. Зөвхөн өөрийн хамгаалалттай төхөөрөмж дээр бүртгүүлнэ үү.")) return;
   try {
     const { data, error } = await supabase.auth.registerPasskey();
     if (error) throw error;
+    if (!data?.id) throw new Error("Сервер Passkey бүртгэлийг баталгаажуулсангүй.");
     await loadStaffPasskeyStatus();
     renderUserInfo();
-    alert("Passkey амжилттай бүртгэгдлээ. Одоо нэвтрэх дэлгэцийн Passkey сонголтоор нэвтэрч болно.");
+    alert("Төхөөрөмжийн Passkey амжилттай бүртгэгдлээ. Нэвтрэх үед төхөөрөмжийн биометр эсвэл PIN баталгаажуулалт гарна.");
   } catch (error) {
     console.error("Passkey registration:", error);
     alert("Passkey бүртгэж чадсангүй: " + (error.message || "Дахин оролдоно уу."));
@@ -326,20 +347,32 @@ window.removeStaffPasskey = async function() {
 window.loginWithPasskey = async function() {
   const button = $("passkeyLoginBtn");
   if (button) button.disabled = true;
-  $("loginError").textContent = "Төхөөрөмжийн passkey баталгаажуулалтыг эхлүүлж байна...";
+  $("loginError").textContent = "🔐 Төхөөрөмжийн Face ID / биометрийн баталгаажуулалтыг эхлүүлж байна...";
   try {
+    if (!window.isSecureContext) {
+      throw new Error("Passkey зөвхөн HTTPS хамгаалалттай сайт дээр ажиллана.");
+    }
     if (!window.PublicKeyCredential || !navigator.credentials) {
-      throw new Error("Энэ хөтөч passkey дэмжихгүй байна. Chrome/Samsung Internet-ээ шинэчилнэ үү.");
+      throw new Error("Энэ хөтөч Passkey дэмжихгүй байна. Chrome эсвэл Samsung Internet-ээ шинэчилнэ үү.");
     }
     const location = await getRequiredLocation();
     const { data, error } = await supabase.auth.signInWithPasskey();
     if (error) throw error;
     if (!data?.user || !data?.session) throw new Error("Supabase Auth session үүсгэсэнгүй.");
+
+    // Нэвтэрсэн хэрэглэгчийг серверийн профайлаас шалгана; сурагчийн эрхийг Passkey-р нэвтрүүлэхгүй.
+    try {
+      await getActiveStaffProfile(data.user.id);
+    } catch (profileError) {
+      await supabase.auth.signOut();
+      throw profileError;
+    }
+
     await captureLogin(data.user, location);
-    $("loginError").textContent = "Passkey баталгаажлаа. Хэрэглэгчийн эрх шалгаж байна...";
+    $("loginError").textContent = "Баталгаажлаа. Багш/админы эрхийг шалгаж байна...";
   } catch (error) {
     console.error("Passkey sign-in:", error);
-    $("loginError").textContent = "Passkey нэвтрэлт амжилтгүй: " + (error.message || "Дахин оролдоно уу.");
+    $("loginError").textContent = "Биометр / Passkey нэвтрэлт амжилтгүй: " + (error.message || "Дахин оролдоно уу.");
   } finally {
     if (button) button.disabled = false;
   }
@@ -372,6 +405,11 @@ async function loadCurrentUser(session) {
     if (error || !profile) throw error || new Error("Профайл олдсонгүй.");
     if (!profile.active) {
       pendingAuthMessage = "Бүртгэл баталгаажаагүй байна. Админ зөвшөөрсний дараа нэвтэрнэ.";
+      await supabase.auth.signOut();
+      return;
+    }
+    if (!["admin", "teacher"].includes(profile.role)) {
+      pendingAuthMessage = "Энэ системд зөвхөн идэвхтэй багш, админ нэвтрэх эрхтэй.";
       await supabase.auth.signOut();
       return;
     }
