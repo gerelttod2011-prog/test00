@@ -31,6 +31,18 @@ def available_capabilities() -> list[str]:
     ]
 
 
+@mcp.custom_route("/", methods=["GET"])
+async def service_info(request: Request) -> JSONResponse:
+    """Public service information; deliberately contains no private data."""
+    return JSONResponse({
+        "service": "attendance-mcp",
+        "status": "online",
+        "mcp_endpoint": "/mcp",
+        "health_endpoint": "/health",
+        "data_access": False,
+    })
+
+
 @mcp.custom_route("/health", methods=["GET"])
 async def health_check(request: Request) -> JSONResponse:
     """Health endpoint used by Render."""
