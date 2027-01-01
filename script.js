@@ -442,18 +442,24 @@ async function startFaceDemoCamera() {
   if (button) button.disabled = true;
   if (status) status.textContent = "Камер нээж байна...";
   try {
-    try {
-      faceDemoStream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } }
-      });
-    } catch (firstError) {
-      if (firstError.name === "NotReadableError" || firstError.name === "OverconstrainedError") {
-        faceDemoStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-      } else {
-        throw firstError;
+    const attempts = [
+      { audio: false, video: { facingMode: { ideal: "user" }, width: { ideal: 640 }, height: { ideal: 480 } } },
+      { audio: false, video: { facingMode: { ideal: "user" } } },
+      { audio: false, video: true }
+    ];
+    let lastError;
+    for (let index = 0; index < attempts.length; index += 1) {
+      try {
+        faceDemoStream = await navigator.mediaDevices.getUserMedia(attempts[index]);
+        break;
+      } catch (error) {
+        lastError = error;
+        const retryable = ["NotReadableError", "OverconstrainedError", "AbortError"].includes(error.name);
+        if (!retryable || index === attempts.length - 1) throw error;
+        await new Promise(resolve => setTimeout(resolve, 350));
       }
     }
+    if (!faceDemoStream) throw lastError || new Error("Камерын stream үүссэнгүй.");
     video.srcObject = faceDemoStream;
     await video.play();
     if (status) status.textContent = "Камер асаалттай. Нүүрээ хүрээний төвд байрлуул.";
