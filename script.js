@@ -505,9 +505,18 @@ function render() {
 function dashboard() {
   const totalStudents = Object.values(db.students).reduce((n, group) => n + Object.keys(group).length, 0);
   const cards = [["Нийт анги",classList().length],["Нийт сурагч",totalStudents],["Нийт багш",teachers().length],["Ирцийн бүртгэл",allRecords().length]];
+  const passkeyPanel = '<div class="panel" style="margin-top:16px;border-left:4px solid #2563eb;">' +
+    '<h2>🔐 Нүүр / хурууны хээний баталгаажуулалт бүртгүүлэх</h2>' +
+    '<p>Энэ төхөөрөмжийн Passkey-г бүртгүүлнэ. Төхөөрөмж дэмждэг бол Face ID, хурууны хээ эсвэл PIN-ээр баталгаажуулна. Камерын зураг болон нүүрний дүрсийн загвар манай серверт хадгалагдахгүй.</p>' +
+    '<p><strong>Бүртгэсэн Passkey:</strong> ' + staffPasskeyCount + '</p>' +
+    (hasStaffPasskey
+      ? '<p style="color:#15803d;">✅ Энэ хэрэглэгчид Passkey бүртгэлтэй байна.</p><button type="button" class="secondary" onclick="removeStaffPasskey()">Passkey салгах</button>'
+      : '<p class="muted">Одоогоор Passkey бүртгээгүй байна.</p><button type="button" onclick="setupStaffPasskey()">📸 Төхөөрөмжийн Face ID / биометр бүртгүүлэх</button>') +
+    '<p class="muted" style="font-size:0.9em;">Зөвхөн өөрийн ашигладаг, хамгаалалттай төхөөрөмж дээр бүртгүүл. Нууц үгээр нэвтэрсэн байх шаардлагатай.</p>' +
+    '</div>';
   return '<div class="grid">' + cards.map(([name,n]) =>
     '<div class="card"><div class="muted">' + name + '</div><h2>' + n + '</h2></div>'
-  ).join("") + '</div>';
+  ).join("") + '</div>' + passkeyPanel;
 }
 function classesPage() {
   const rows = classList().map(c => {
