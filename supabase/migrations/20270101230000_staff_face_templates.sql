@@ -44,7 +44,8 @@ grant select, insert, update, delete on public.staff_face_templates to authentic
 create or replace function public.set_staff_face_template_updated_at()
 returns trigger
 language plpgsql
-as $$
+set search_path = pg_catalog
+as $
 begin
   new.updated_at = now();
   return new;
