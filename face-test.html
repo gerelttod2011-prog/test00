@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Нүүр танилтын туршилт | Ирцийн систем</title>
+<style>
+:root{color-scheme:dark;--bg:#090909;--panel:#151515;--line:#333;--blue:#4f7cff;--muted:#aaa}
+*{box-sizing:border-box}body{margin:0;padding:18px;background:var(--bg);color:#fff;font:16px Arial,sans-serif;line-height:1.5}
+main{max-width:760px;margin:auto}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin:14px 0}
+h1{font-size:23px}.muted{color:var(--muted);font-size:14px}
+.warning{border-left:4px solid #e0a33b;padding:10px 13px;background:#292012;border-radius:8px}
+video{width:100%;max-height:420px;background:#000;border-radius:10px;transform:scaleX(-1)}
+input,button{width:100%;padding:12px;margin:7px 0;border-radius:8px;border:1px solid var(--line);font-size:16px}
+input{background:#222;color:white}button{background:var(--blue);color:white;border:0;font-weight:bold;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.status{padding:12px;border-radius:8px;background:#222;white-space:pre-wrap}
+@media(max-width:540px){body{padding:10px}.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<h1>📷 Нүүр танилтын туршилтын орчин</h1>
+<p class="muted">Ирцийн системийн үндсэн нэвтрэлтээс тусгаарласан туршилтын хуудас.</p>
+<div class="panel">
+ <div class="warning"><strong>Анхаар:</strong> Энэ нь зөвхөн камерын илрүүлэлт ба тухайн хөтчийн санах ойд түр хадгалсан дүрслэлийн харьцуулалтын туршилт. Үндсэн системд нэвтрэх эрх өгөхгүй. Нүүрний зураг, дүрслэлийг серверт илгээхгүй, хадгалахгүй. Бодит багшийн мэдээлэл ашиглах бол тухайн хүнээс урьдчилан, тусад нь зөвшөөрөл ав.</div>
+ <p id="status" class="status" role="status">Загваруудыг ачаалахад бэлэн.</p>
+ <video id="camera" autoplay muted playsinline></video>
+ <div class="row">
+  <button id="start">1. Камер асаах</button>
+  <button id="stop" disabled>Камер унтраах</button>
+ </div>
+</div>
+<div class="panel">
+ <label for="person">Туршилтын нэр (зөвшөөрөлтэй оролцогч)</label>
+ <input id="person" maxlength="60" placeholder="Жишээ: Туршилтын хэрэглэгч">
+ <div class="row">
+  <button id="enroll" disabled>2. Нүүр бүртгэх (түр)</button>
+  <button id="recognize" disabled>3. Нүүр таних</button>
+ </div>
+ <button id="clear" class="secondary">Түр бүртгэлийг цэвэрлэх</button>
+ <p class="muted">Түр бүртгэл зөвхөн энэ хуудсыг нээлттэй байлгах хугацаанд RAM-д байна. Хуудсыг хаах/шинэчлэхэд арилна. Нэг хүний дүрслэлээр найдвартай танилт баталгаажихгүй.</p>
+</div>
+<div class="panel">
+ <h2>Үр дүн</h2><p id="result" class="status">Одоогоор танилт хийгдээгүй.</p>
+ <p class="muted">Нүд анивчих/амьд эсэхийн шалгалт хийгдээгүй. Зураг, бичлэгээр хуурах эрсдэлийг энэ туршилт хаахгүй.</p>
+</div>
+</main>
+<script type="module">
+const statusEl=document.querySelector("#status"), resultEl=document.querySelector("#result");
+const video=document.querySelector("#camera"), startBtn=document.querySelector("#start"), stopBtn=document.querySelector("#stop");
+const enrollBtn=document.querySelector("#enroll"), recognizeBtn=document.querySelector("#recognize");
+let faceapi=null, stream=null, matcher=null, samples=[];
+function status(s){statusEl.textContent=s}
+function result(s){resultEl.textContent=s}
+async function loadModels(){
+ if(faceapi)return;
+ status("Нүүр таних загваруудыг ачаалж байна. Интернэт шаардлагатай...");
+ const mod=await import("https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.esm.js");
+ faceapi=mod;
+ const base="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model";
+ await Promise.all([
+  faceapi.nets.tinyFaceDetector.loadFromUri(base),
+  faceapi.nets.faceLandmark68Net.loadFromUri(base),
+  faceapi.nets.faceRecognitionNet.loadFromUri(base)
+ ]);
+}
+async function detect(){
+ if(!faceapi||video.readyState<2)throw new Error("Камер бэлэн болоогүй байна.");
+ const found=await faceapi.detectAllFaces(video,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.5})).withFaceLandmarks().withFaceDescriptors();
+ if(!found.length)throw new Error("Нүүр илэрсэнгүй. Камер руу эгц харж, гэрэлтүүлгээ сайжруул.");
+ if(found.length>1)throw new Error("Нэг удаад зөвхөн нэг нүүр илэрсэн байх ёстой.");
+ return found[0].descriptor;
+}
+function rebuildMatcher(){
+ matcher=samples.length?new faceapi.FaceMatcher(samples.map(x=>new faceapi.LabeledFaceDescriptors(x.name,[x.descriptor])),.48):null;
+}
+startBtn.addEventListener("click",async()=>{
+ startBtn.disabled=true;
+ try{
+  await loadModels();
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:"user",width:{ideal:640},height:{ideal:480}}});
+  video.srcObject=stream;await video.play();
+  enrollBtn.disabled=false;recognizeBtn.disabled=false;stopBtn.disabled=false;
+  status("Камер аслаа. Зөвшөөрөлтэй туршилтын хүнээ бүртгэж болно.");
+ }catch(e){status("Камер/загвар ачаалж чадсангүй: "+(e.message||e));startBtn.disabled=false}
+});
+stopBtn.addEventListener("click",()=>{
+ stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
+ enrollBtn.disabled=true;recognizeBtn.disabled=true;stopBtn.disabled=true;startBtn.disabled=false;
+ status("Камер унтарсан.");
+});
+enrollBtn.addEventListener("click",async()=>{
+ const name=document.querySelector("#person").value.trim();
+ if(!name){result("Нэр оруул.");return}
+ enrollBtn.disabled=true;
+ try{
+  const descriptor=await detect();
+  samples=samples.filter(x=>x.name!==name);samples.push({name,descriptor});rebuildMatcher();
+  result("Түр бүртгэл амжилттай: "+name+". Зөвхөн энэ хуудас нээлттэй үед хадгалагдана.");
+ }catch(e){result(e.message||String(e))}
+ finally{enrollBtn.disabled=false}
+});
+recognizeBtn.addEventListener("click",async()=>{
+ recognizeBtn.disabled=true;
+ try{
+  if(!matcher){result("Эхлээд зөвшөөрөлтэй туршилтын хүнээ бүртгэ.");return}
+  const descriptor=await detect(), match=matcher.findBestMatch(descriptor);
+  result(match.label==="unknown"?"Бүртгэлтэй дүрстэй таарсангүй.":"Туршилтын тааралт: "+match.label+" · зай: "+match.distance.toFixed(3)+"\nЭнэ үр дүн нь нэвтрэлт, ирц баталгаажуулалт биш.");
+ }catch(e){result(e.message||String(e))}
+ finally{recognizeBtn.disabled=false}
+});
+document.querySelector("#clear").addEventListener("click",()=>{samples=[];matcher=null;result("Түр бүртгэлүүд цэвэрлэгдлээ.")});
+window.addEventListener("pagehide",()=>stream?.getTracks().forEach(t=>t.stop()));
+</script>
+</body></html>
