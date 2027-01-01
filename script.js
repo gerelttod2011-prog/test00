@@ -38,8 +38,8 @@ let passkeyVerifiedUserId = "";
 
 
 const TABS = {
-  admin: [["dashboard","Хянах самбар"],["classes","Анги"],["students","Сурагч"],["teachers","Багш"],["records","Ирцийн тайлан"],["logins","Нэвтрэлт"],["requests","Хүсэлт"],["ailogs","AI лог"]],
-  teacher: [["attendance","Ирц бүртгэх"],["myrecords","Миний ангиудын ирц"]]
+  admin: [["dashboard","Хянах самбар"],["face","Нүүр танилт"],["classes","Анги"],["students","Сурагч"],["teachers","Багш"],["records","Ирцийн тайлан"],["logins","Нэвтрэлт"],["requests","Хүсэлт"],["ailogs","AI лог"]],
+  teacher: [["attendance","Ирц бүртгэх"],["myrecords","Миний ангиудын ирц"],["face","Нүүр танилт"]]
 };
 
 function flash(message) {
@@ -535,7 +535,7 @@ function render() {
   const pages = {
     dashboard, classes:classesPage, students:studentsPage, teachers:teachersPage,
     records:recordsPage, myrecords:recordsPage, attendance:attendancePage,
-    ailogs:aiLogsPage, logins:loginsPage, requests:requestsPage
+    ailogs:aiLogsPage, logins:loginsPage, requests:requestsPage, face:faceDemoPage
   };
   const banner = statusMsg ? '<div id="flashBox" class="toast">✅ ' + esc(statusMsg) + '</div>' : "";
   $("content").innerHTML = banner + (pages[activeTab] ? pages[activeTab]() : "");
@@ -545,6 +545,20 @@ const FACE_API_BASE = "https://attendance-mcp.onrender.com";
 const FACE_MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights";
 let faceDemoStream = null;
 let faceModelsReady = false;
+
+function faceDemoPage() {
+  return '<div class="panel" style="margin-top:16px;">' +
+    '<h2>📸 Серверийн нүүр танилтын туршилт</h2>' +
+    '<p>Зөвхөн өөрийн нүүрийг бүртгүүл. Камерын зураг сервер рүү илгээгдэхгүй; 128 хэмжээст тоон дүрслэл хадгалагдана. Энэ нь нэвтэрсэн аккаунтын demo шалгалт болохоос нууц үггүй нэвтрэх арга биш.</p>' +
+    '<video id="faceDemoVideo" autoplay muted playsinline style="display:block;width:100%;max-width:420px;min-height:200px;max-height:320px;object-fit:cover;background:#111827;border-radius:12px;margin:10px auto;"></video>' +
+    '<p id="faceDemoStatus" class="muted" role="status">Камер асаагаагүй байна.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+    '<button id="faceCameraStartBtn" type="button" onclick="startFaceDemoCamera()">📷 Камер асаах</button>' +
+    '<button id="faceEnrollBtn" type="button" class="secondary" onclick="enrollCameraFace()">Нүүр бүртгэх</button>' +
+    '<button id="faceVerifyBtn" type="button" onclick="verifyCameraFace()">Нүүр тулгах</button>' +
+    '<button type="button" class="secondary" onclick="stopFaceDemoCamera()">Камер унтраах</button>' +
+    '</div></div>';
+}
 
 async function ensureFaceModels() {
   if (faceModelsReady) return;
