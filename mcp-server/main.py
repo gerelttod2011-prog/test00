@@ -406,7 +406,10 @@ async def face_enroll(request: Request) -> JSONResponse:
         ctx = _RequestContext()
         ctx.request_context = type("RequestContext", (), {"request": request})()
         token, user_id = _face_user(ctx)
-        payload = await request.json()
+        raw_body = await request.body()
+        if len(raw_body) > 8192:
+            raise SupabaseRequestError(413, "Нүүрний тоон өгөгдөл хэт том байна.")
+        payload = json.loads(raw_body.decode("utf-8"))
         descriptor = _face_descriptor(payload.get("descriptor") if isinstance(payload, dict) else None)
         _request_json_body(
             "rest/v1/staff_face_templates?on_conflict=user_id",
@@ -431,7 +434,10 @@ async def face_verify(request: Request) -> JSONResponse:
         ctx = _RequestContext()
         ctx.request_context = type("RequestContext", (), {"request": request})()
         token, user_id = _face_user(ctx)
-        payload = await request.json()
+        raw_body = await request.body()
+        if len(raw_body) > 8192:
+            raise SupabaseRequestError(413, "Нүүрний тоон өгөгдөл хэт том байна.")
+        payload = json.loads(raw_body.decode("utf-8"))
         probe = _face_descriptor(payload.get("descriptor") if isinstance(payload, dict) else None)
         rows = _request_json(
             "rest/v1/staff_face_templates", token,
