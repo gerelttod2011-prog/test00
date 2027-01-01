@@ -201,7 +201,7 @@ async function webAuthnBrowser() {
   if (!window.PublicKeyCredential || !navigator.credentials) {
     throw new Error("Энэ төхөөрөмж WebAuthn хамгаалалт дэмжихгүй байна.");
   }
-  return import("https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@14.2.1/+esm");
+  return import("https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@14.2.0/+esm");
 }
 
 function renderUserInfo() {
