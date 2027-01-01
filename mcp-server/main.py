@@ -322,6 +322,32 @@ async def health_check(request: Request) -> JSONResponse:
 
 
 # Isolated staff face-template API. Only numeric descriptors are stored; no photos.
+_FACE_ALLOWED_ORIGIN = "https://irts01.github.io"
+
+def _face_response(payload: dict, status_code: int = 200) -> JSONResponse:
+    return JSONResponse(
+        payload,
+        status_code=status_code,
+        headers={
+            "Access-Control-Allow-Origin": _FACE_ALLOWED_ORIGIN,
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Authorization, Content-Type",
+            "Vary": "Origin",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@mcp.custom_route("/face/enroll", methods=["OPTIONS"])
+async def face_enroll_options(request: Request) -> JSONResponse:
+    return _face_response({"ok": True})
+
+
+@mcp.custom_route("/face/verify", methods=["OPTIONS"])
+async def face_verify_options(request: Request) -> JSONResponse:
+    return _face_response({"ok": True})
+
+
 _FACE_DESCRIPTOR_SIZE = 128
 _FACE_DISTANCE_THRESHOLD = 0.48
 
@@ -412,11 +438,11 @@ async def face_enroll(request: Request) -> JSONResponse:
             token,
             {"user_id": user_id, "descriptor": descriptor},
         )
-        return JSONResponse({"ok": True, "stored": "numeric_descriptor_only"})
+        return _face_response({"ok": True, "stored": "numeric_descriptor_only"})
     except SupabaseRequestError as error:
-        return JSONResponse({"ok": False, "error": error.message}, status_code=error.status)
+        return _face_response({"ok": False, "error": error.message}, status_code=error.status)
     except Exception:
-        return JSONResponse({"ok": False, "error": "Нүүрний бүртгэл хадгалахад алдаа гарлаа."}, status_code=400)
+        return _face_response({"ok": False, "error": "Нүүрний бүртгэл хадгалахад алдаа гарлаа."}, status_code=400)
 
 
 @mcp.custom_route("/face/verify", methods=["POST"])
@@ -444,7 +470,7 @@ async def face_verify(request: Request) -> JSONResponse:
         stored = _face_descriptor(rows[0].get("descriptor"))
         distance = sum((a - b) ** 2 for a, b in zip(probe, stored)) ** 0.5
         matched = distance <= _FACE_DISTANCE_THRESHOLD
-        return JSONResponse({
+        return _face_response({
             "ok": True, "matched": matched,
             "distance": round(distance, 4),
             "threshold": _FACE_DISTANCE_THRESHOLD,
@@ -453,7 +479,7 @@ async def face_verify(request: Request) -> JSONResponse:
     except SupabaseRequestError as error:
         return JSONResponse({"ok": False, "error": error.message}, status_code=error.status)
     except Exception:
-        return JSONResponse({"ok": False, "error": "Нүүр тулгах үед алдаа гарлаа."}, status_code=400)
+        return _face_response({"ok": False, "error": "Нүүр тулгах үед алдаа гарлаа."}, status_code=400)
 if __name__ == "__main__":
     mcp.settings.host = "0.0.0.0"
     mcp.settings.port = int(os.environ.get("PORT", "10000"))
